@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { runtimeOrigin } from './inventory.ts'
 import type { ScanResult } from './types.ts'
 
@@ -23,18 +24,21 @@ export class T3Client implements SyncClient {
   private ws?: WebSocket
   private sequence = 0
   private pending = new Map<string, Pending>()
-  constructor(readonly t3Home: string) {}
+  readonly t3Home: string
+  constructor(t3Home: string) {
+    this.t3Home = t3Home
+  }
   private cli(args: string[]): string {
-    const result = Bun.spawnSync(['t3', ...args], {
-      stdout: 'pipe',
-      stderr: 'pipe',
+    const result = spawnSync('t3', args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, T3CODE_HOME: this.t3Home },
     })
-    if (result.exitCode !== 0)
+    if (result.status !== 0)
       throw Error(
         `T3 CLI failed: ${args.slice(0, 2).join(' ')}. Check that T3 is running and compatible.`,
       )
-    return result.stdout.toString().trim()
+    return result.stdout.trim()
   }
   async open(write: boolean): Promise<void> {
     const origin = runtimeOrigin(this.t3Home)

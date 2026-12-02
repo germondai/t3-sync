@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import { createHash } from 'node:crypto'
 import {
   closeSync,
   openSync,
@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { canPrune, classify, originIdentity, rolloutId, within } from './reconcile.ts'
 import type {
   ImportedThread,
@@ -58,18 +59,22 @@ export function runtimeOrigin(t3Home: string): string {
   return data.origin
 }
 
-function openReadOnly(path: string): Database {
+function openReadOnly(path: string): DatabaseSync {
   if (!stat(path)?.isFile())
     throw Error(`Required database unavailable: ${path}. Check the configured data directories.`)
-  const db = new Database(path, { readonly: true })
+  const db = new DatabaseSync(path, { readOnly: true })
   db.exec('PRAGMA busy_timeout=5000; PRAGMA query_only=ON;')
   return db
 }
-function requireSchema(db: Database, tables: Record<string, string[]>, label: string) {
+// SQL result types are known at these checked schema boundaries.
+function rows<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T[] {
+  return db.prepare(sql).all(...params) as T[]
+}
+function requireSchema(db: DatabaseSync, tables: Record<string, string[]>, label: string) {
   for (const [table, columns] of Object.entries(tables)) {
     const found = new Set(
       db
-        .query<{ name: string }, []>(`PRAGMA table_info(${table})`)
+        .prepare(`PRAGMA table_info(${table})`)
         .all()
         .map((r) => r.name),
     )
@@ -140,11 +145,13 @@ interface NativeRow {
 }
 
 export class Inventory {
-  readonly codex: Database
-  readonly history: Database
-  readonly t3: Database
-  constructor(readonly dirs: Homes) {
-    const opened: Database[] = []
+  readonly codex: DatabaseSync
+  readonly history: DatabaseSync
+  readonly t3: DatabaseSync
+  readonly dirs: Homes
+  constructor(dirs: Homes) {
+    this.dirs = dirs
+    const opened: DatabaseSync[] = []
     try {
       this.codex = openReadOnly(join(dirs.codex, 'state_5.sqlite'))
       opened.push(this.codex)
@@ -226,44 +233,41 @@ export class Inventory {
     return result
   }
   imports(): ImportedThread[] {
-    return this.t3
-      .query<
-        ImportRow,
-        []
-      >(`select t.thread_id,t.project_id,t.title,p.workspace_root,r.resume_cursor_json,r.runtime_payload_json,r.status,
+    return rows<ImportRow>(
+      this.t3,
+      `select t.thread_id,t.project_id,t.title,p.workspace_root,r.resume_cursor_json,r.runtime_payload_json,r.status,
       (select count(*) from orchestration_v2_projection_runs where thread_id=t.thread_id) as runs
       from orchestration_v2_projection_threads t join provider_session_runtime r on r.thread_id=t.thread_id
       join projection_projects p on p.project_id=t.project_id
-      where t.deleted_at is null and t.thread_id like 'import:codex:%' and r.provider_name='codex'`)
-      .all()
-      .map((r) => ({
-        threadId: r.thread_id,
-        projectId: r.project_id,
-        cwd: r.workspace_root,
-        title: r.title,
-        nativeId:
-          typeof json(r.resume_cursor_json).threadId === 'string'
-            ? (json(r.resume_cursor_json).threadId as string)
-            : null,
-        sources: sources(r.runtime_payload_json),
-        runs: r.runs,
-        status: r.status,
-      }))
+      where t.deleted_at is null and t.thread_id like 'import:codex:%' and r.provider_name='codex'`,
+    ).map((r) => ({
+      threadId: r.thread_id,
+      projectId: r.project_id,
+      cwd: r.workspace_root,
+      title: r.title,
+      nativeId:
+        typeof json(r.resume_cursor_json).threadId === 'string'
+          ? (json(r.resume_cursor_json).threadId as string)
+          : null,
+      sources: sources(r.runtime_payload_json),
+      runs: r.runs,
+      status: r.status,
+    }))
   }
   projectId(root: string): string | undefined {
-    return this.t3
-      .query<{ project_id: string }, [string]>(
-        'select project_id from projection_projects where workspace_root=? and deleted_at is null',
-      )
-      .get(root)?.project_id
+    return rows<{ project_id: string }>(
+      this.t3,
+      'select project_id from projection_projects where workspace_root=? and deleted_at is null',
+      root,
+    )[0]?.project_id
   }
   /** Missing must be corroborated by the index, paginated history, and every rollout path. */
   originalExists(thread: ImportedThread, fileIndex?: Map<string, string[]>): boolean {
     const id = originIdentity(thread, this.dirs.codex)
     if (!id) throw Error('Cannot verify provider identity or Codex home.')
-    if (this.codex.query('select 1 from threads where id=?').get(id)) return true
+    if (this.codex.prepare('select 1 from threads where id=?').get(id)) return true
     for (const table of ['thread_turns', 'thread_items', 'thread_history_projection_state'])
-      if (this.history.query(`select 1 from ${table} where thread_id=? limit 1`).get(id))
+      if (this.history.prepare(`select 1 from ${table} where thread_id=? limit 1`).get(id))
         return true
     if (thread.sources.some((s) => stat(s.filePath))) return true
     return (fileIndex || this.rolloutFiles(true)).has(id)
@@ -271,12 +275,11 @@ export class Inventory {
   sessions(imported: Map<string, ImportedThread>): NativeSession[] {
     const files = this.rolloutFiles(false)
     const homeRoot = normalizePath(homedir())
-    const rows = this.codex
-      .query<NativeRow, []>(
-        `select id,cwd,coalesce(nullif(name,''),title) as title,rollout_path from threads where archived=0 and agent_path is null and source in ('cli','vscode')`,
-      )
-      .all()
-    return rows.flatMap((row) => {
+    const sessions = rows<NativeRow>(
+      this.codex,
+      `select id,cwd,coalesce(nullif(name,''),title) as title,rollout_path from threads where archived=0 and agent_path is null and source in ('cli','vscode')`,
+    )
+    return sessions.flatMap((row) => {
       if (!row.title || !row.cwd) return []
       let file = row.rollout_path,
         info = stat(file)
@@ -368,27 +371,23 @@ export class Inventory {
     }
   }
   snapshot(projectIds?: Set<string>): Snapshot {
-    const rows = this.t3
-      .query<
-        {
-          thread_id: string
-          project_id: string
-          title: string
-          runtime_payload_json: string | null
-        },
-        []
-      >(
-        `select t.thread_id,t.project_id,t.title,r.runtime_payload_json from orchestration_v2_projection_threads t left join provider_session_runtime r on r.thread_id=t.thread_id where t.deleted_at is null and t.thread_id like 'import:codex:%'`,
-      )
-      .all()
-    const messages = this.t3.query<{ message_id: string; payload_json: string }, [string]>(
+    const threads = rows<{
+      thread_id: string
+      project_id: string
+      title: string
+      runtime_payload_json: string | null
+    }>(
+      this.t3,
+      `select t.thread_id,t.project_id,t.title,r.runtime_payload_json from orchestration_v2_projection_threads t left join provider_session_runtime r on r.thread_id=t.thread_id where t.deleted_at is null and t.thread_id like 'import:codex:%'`,
+    )
+    const messages = this.t3.prepare(
       'select message_id,payload_json from orchestration_v2_projection_messages where thread_id=? order by message_id',
     )
     return new Map(
-      rows
+      threads
         .filter((row) => !projectIds || projectIds.has(row.project_id))
         .map((row) => {
-          const hash = new Bun.CryptoHasher('sha256')
+          const hash = createHash('sha256')
           for (const m of messages.iterate(row.thread_id))
             hash.update(JSON.stringify([m.message_id, m.payload_json]))
           return [

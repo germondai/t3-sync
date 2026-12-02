@@ -7,7 +7,11 @@
 | macOS | Apple Silicon (arm64) |
 | Codex CLI | 0.173.0 |
 | T3 Code Nightly | 0.1.14-nightly.20261202.5611 |
+| Node.js | 26.7.0 |
 | Bun | 1.4.6 canary (33da2f337) |
+| Deno | 2.9.5 |
+
+The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. Runtime targets are Node.js 22.13+, Bun 1.4.4+ and Deno 2.9+; the versions above are the locally tested versions. Bun is required only to build from source or compile standalone binaries.
 
 Other versions may work, but the tool checks the required tables and columns before reading or changing anything. Runtime integration depends on T3's internal orchestration protocol 2, `agentSessions.scan`, `agentSessions.import`, and `orchestration.dispatchCommand` for deleting an unused orphaned T3 thread. It uses the existing T3 local auth CLI to issue and revoke temporary scopes. `doctor` checks version availability, metadata schemas and runtime configuration; it is not a comprehensive guarantee of future RPC compatibility.
 

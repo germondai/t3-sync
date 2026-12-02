@@ -1,33 +1,36 @@
-import { expect, test } from 'bun:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { test } from 'node:test'
 
+const runtimeArgs = process.versions.deno ? ['run', '-A'] : []
+const entry = process.env.T3_SYNC_TEST_ENTRY || 'src/cli.ts'
 const run = (...args: string[]) =>
-  Bun.spawnSync([process.execPath, 'src/cli.ts', ...args], { stdout: 'pipe', stderr: 'pipe' })
+  spawnSync(process.execPath, [...runtimeArgs, entry, ...args], { encoding: 'utf8' })
 test('help and version do not need T3 to be running', () => {
   const help = run('--help')
-  expect(help.exitCode).toBe(0)
-  expect(help.stdout.toString()).toContain('Never deletes Codex sessions')
+  assert.equal(help.status, 0)
+  assert.match(help.stdout, /Never deletes Codex sessions/)
   const version = run('--version')
-  expect(version.stdout.toString().trim()).toBe('0.1.0')
+  assert.equal(version.stdout.trim(), '0.1.0')
 })
 test('invalid destructive option fails with JSON usage error', () => {
   const result = run('status', '--apply', '--json')
-  expect(result.exitCode).toBe(2)
-  expect(JSON.parse(result.stdout.toString()).kind).toBe('error')
+  assert.equal(result.status, 2)
+  assert.equal(JSON.parse(result.stdout.toString()).kind, 'error')
 })
 test('closed backend fails cleanly without stack trace', () => {
   const dir = mkdtempSync(join(tmpdir(), 't3-sync-offline-test-'))
   try {
-    const result = Bun.spawnSync([process.execPath, 'src/cli.ts', 'status', '--json'], {
+    const result = spawnSync(process.execPath, [...runtimeArgs, entry, 'status', '--json'], {
       env: { ...process.env, T3CODE_HOME: dir },
-      stdout: 'pipe',
-      stderr: 'pipe',
+      encoding: 'utf8',
     })
-    expect(result.exitCode).toBe(1)
-    expect(JSON.parse(result.stdout.toString()).kind).toBe('error')
-    expect(result.stdout.toString()).not.toContain('stack')
+    assert.equal(result.status, 1)
+    assert.equal(JSON.parse(result.stdout.toString()).kind, 'error')
+    assert.doesNotMatch(result.stdout, /stack/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
