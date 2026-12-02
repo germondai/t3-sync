@@ -1,0 +1,38 @@
+{
+  "name": "t3-sync",
+  "version": "0.1.0",
+  "description": "Unofficial, local-first session reconciliation for Codex and T3 Code.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "t3-sync": "src/cli.ts"
+  },
+  "scripts": {
+    "start": "bun src/cli.ts",
+    "preview": "bun src/cli.ts status",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "bun build src/cli.ts --compile --outfile dist/t3-sync",
+    "install:local": "sh scripts/install-local.sh",
+    "check": "biome check src tests package.json tsconfig.json biome.json",
+    "format": "biome check --write src tests package.json tsconfig.json biome.json"
+  },
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "keywords": [
+    "codex",
+    "t3-code",
+    "cli",
+    "session-sync",
+    "local-first"
+  ],
+  "dependencies": {
+    "@clack/prompts": "^1.9.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
