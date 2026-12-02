@@ -3,7 +3,7 @@
 The default branch is `dev`, where new features, fixes and version preparation happen. `main` is for stable milestones and official releases. Neither pushing source code nor merging a branch publishes a release. CI verifies changes only.
 
 1. Run `bun install --frozen-lockfile`, `bun run check`, `bun run typecheck` and `bun test`.
-2. Run a read-only smoke test against the intended compatible local T3 installation and confirm the interactive cancel path. Use disposable fixture data for destructive smoke tests.
+2. Run read-only native and project-scoped ACP smoke tests against the intended compatible local T3 installation. Confirm the interactive cancel path, and check the Node.js, Bun and Deno fixture tests. Use disposable fixture data for any import or destructive smoke tests.
 3. Run `bun run build` and verify `./dist/t3-sync --help` and `./dist/t3-sync status --json`. Build only the platform/runtime combination you have validated.
 4. Review all files that would be published. Exclude real session data, paths specific to the author's machine, credentials, caches and test logs. Keep version and changelog in sync.
 5. Open a pull request from `dev` to `main` for the approved milestone. Confirm that CI passes on the resulting `main` commit.

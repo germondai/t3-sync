@@ -1,6 +1,6 @@
 # Compatibility
 
-## Validated local configuration
+## Runtime and platform compatibility
 
 | Component | Version |
 | --- | --- |
@@ -13,18 +13,64 @@
 
 The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. Runtime targets are Node.js 22.13+, Bun 1.4.4+ and Deno 2.9+; the versions above are the locally tested versions. Bun is required only to build from source or compile standalone binaries.
 
-Other versions may work, but the tool checks the required tables and columns before reading or changing anything. Runtime integration depends on T3's internal orchestration protocol 2, `agentSessions.scan`, `agentSessions.import`, and `orchestration.dispatchCommand` for deleting an unused orphaned T3 thread. It uses the existing T3 local auth CLI to issue and revoke temporary scopes. `doctor` checks version availability, metadata schemas and runtime configuration; it is not a comprehensive guarantee of future RPC compatibility.
+| Target | Verification |
+| --- | --- |
+| macOS arm64 | Live read-only backend integration, fixtures, package and standalone executable |
+| macOS / Linux | Automated CI: lint, typecheck, fixture tests on Node.js, Bun and Deno, build and CLI smoke checks |
+| Windows | Not validated |
 
-`CODEX_HOME` and `T3CODE_HOME` override the default `~/.codex` and `~/.t3` directories. Use the matching data directories of the default local Codex provider; imports from other provider instances are not considered safe to prune. The service endpoint must be loopback. If T3 is closed, non-interactive commands return an actionable error. Linux/Windows runtime integration has not been verified as part of this release.
+The runtime requirements describe target versions, not a claim that every older combination has been live-tested. Other T3 versions may work, but the tool checks the required tables and columns before reading or changing anything. Runtime integration depends on T3's internal orchestration protocol 2, `agentSessions.scan`, `agentSessions.import`, and `orchestration.dispatchCommand` for deleting an unused orphaned T3 thread. It uses the existing T3 local auth CLI to issue and revoke temporary scopes. `doctor` checks version availability, metadata schemas and runtime configuration; it is not a comprehensive guarantee of future RPC compatibility.
+
+## Provider storage
+
+The native scanner currently advertises Codex (`codex`), Claude Code (`claudeAgent`) and Pi (`pi`). It can import multiple providers into the same project. The local metadata adapters cover these three providers; other scanner sources remain importable through T3, but cannot be automatically pruned. ACP agents also have a separate capability-based import path described below.
+
+| Provider | Default location | Environment override |
+| --- | --- | --- |
+| Codex | `~/.codex` | `CODEX_HOME` |
+| Claude Code | `~/.claude/projects` | `CLAUDE_CONFIG_DIR` (config root) |
+| Pi | `~/.pi/agent/sessions` | `PI_CODING_AGENT_SESSION_DIR`, or `PI_CODING_AGENT_DIR` (agent root) |
+
+`T3CODE_HOME` overrides `~/.t3`. The local adapters also inspect T3's configured enabled provider instances and their supported storage settings. Same-provider roots pointing at the same directory are deduplicated. Shadow or ambiguous layouts are delegated to T3 rather than guessed.
+
+Codex is optional; a missing provider store does not prevent importing another provider. The `doctor` command distinguishes required T3 checks from optional provider inventories. Cleanup is limited to verified, unambiguous default instances. Codex requires both SQLite indexes and rollout evidence; Claude requires complete transcript discovery and readable history/index evidence; Pi requires complete session-directory discovery with validated session headers and evidence of a populated store. Missing, unreadable, truncated or changed storage protects the import. Custom instances and unknown providers are not automatically pruned.
+
+Codex and Claude Code have been exercised against a running local T3 backend in read-only mode. Pi import/reconciliation and cleanup of all providers are covered by synthetic fixtures; a real Pi installation and real destructive synchronization have not been exercised.
+
+The service endpoint must be loopback. If T3 is closed, non-interactive commands return an actionable error. Live T3 integration has not been verified on Linux or Windows.
 
 ## Known limitations
 
-- T3 deliberately excludes the home root and its managed scratch project from native imports. The `No project / home` classification identifies affected Codex sessions without changing their working directory. Safe support depends on an upstream external-session adoption mechanism that separates display grouping from runtime cwd.
+- T3 deliberately excludes the home root and its managed scratch project from native imports. The `No project / home` classification identifies affected provider sessions without changing their working directory. Safe support depends on an upstream external-session adoption mechanism that separates display grouping from runtime cwd.
 
 - T3 controls native importer eligibility and history retention. The current import limits are documented and intentionally respected.
 - File modifications, compaction and segmented rollout rotation can alter metadata without changing displayed messages. Result reporting distinguishes both.
 - A moved Codex session may retain an outdated `session_meta.cwd`; the preview marks it as relocated. No transcript is rewritten to force an import.
 - The tool cannot reliably refresh a T3-used thread if the importer rejects it. Such threads are protected from pruning even if their native origin disappears.
-- The tool can verify observed changes but cannot guarantee the importer returns a per-session plan. For the v0.1 release, full history import and individual-ID import are not promised.
+- The tool can verify observed changes but cannot guarantee the importer returns a per-session plan. Full history import is not promised. Native transcript imports are project-scoped; ACP imports use individually previewed session IDs.
 
-When a schema or protocol changes, report the Codex and T3 versions with a synthetic reproduction. Do not bypass the compatibility guard or upload your local databases.
+## ACP session adoption
+
+T3 exposes `server.getConfig`, `server.listAcpRegistrySessions` and `server.importAcpRegistrySession`. t3-sync uses the provider snapshot's advertised native session capabilities. The [ACP contract](https://github.com/pingdotgg/t3code/blob/main/packages/contracts/src/acpRegistry.ts) distinguishes list, load and resume. Existing T3 projects are required for listing; imported sessions are matched to their exact primary cwd. The native provider instance and session ID identify the thread. Completed linked histories and T3-created threads are never refreshed or pruned by t3-sync merely because a session is absent from an ACP list.
+
+For GitHub Copilot, Antigravity, OpenCode, Cursor and other list-capable ACP agents, configure a ready ACP Registry or local ACP instance in T3 and use the same underlying session store. Dedicated T3 drivers that do not advertise this API are explicitly reported as unsupported or disabled. Gemini's current Registry agent advertises loadSession but may lack session/list, so its load-only fallback verifies the native Gemini project registry/ownership marker and project hash, then reads bounded JSON/JSONL session metadata from the configured Gemini home. It adopts through T3's normal ACP import endpoint; it never rewrites a transcript. Unknown or ambiguous local formats are skipped. Gemini's source file and provider binding are rechecked before apply.
+
+The default ACP scan runs at most two provider workers, with bounded project pairs, pagination and time. Partial scans are reported; use one or more `--project` arguments to narrow the scope. `--skip-acp` disables ACP listing without changing provider settings. ACP cleanup is intentionally unavailable. These capabilities depend on the agent/version and the running T3 build, not simply the provider name.
+
+## Provider validation matrix
+
+| Agent | Live read-only scan | Synthetic import and reconciliation |
+| --- | --- | --- |
+| Codex | Yes | Yes, including verified cleanup |
+| Claude Code | Yes | Yes, including verified cleanup |
+| Pi | Not yet | Yes, including verified cleanup |
+| GitHub Copilot | Yes | Yes |
+| Kilo | Yes | Generic ACP path |
+| Antigravity | Not yet | Generic ACP path |
+| OpenCode | Not yet | Generic ACP path |
+| Cursor | Not yet | Generic ACP path |
+| Gemini CLI | Not yet | Yes, including load-only fallback |
+
+ACP fixture tests cover paginated discovery, exact project matching, import/repair, idempotency, concurrent adoption, linked-history protection, and partial scans. Live testing does not include destructive operations or actual imports into a user's data.
+
+When a schema or protocol changes, report the provider, T3 and runtime versions with a synthetic reproduction. Do not bypass the compatibility guard or upload your local databases.

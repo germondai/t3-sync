@@ -2,7 +2,7 @@
 
 **Status:** v0.1.0 MVP implemented and validated locally; public development repository prepared; the first official release is pending. The sections below describe the original design and follow-up roadmap.
 
-An independent, local-first CLI for reconciling external Codex sessions with T3 Code's imported conversations while T3 is running. The provider remains the source of truth. The tool does not delete or modify Codex sessions and does not directly write to T3's SQLite databases.
+An independent, local-first CLI for reconciling external provider sessions with T3 Code's imported conversations while T3 is running. The provider remains the source of truth. The tool does not delete or modify original provider sessions and does not directly write to T3's SQLite databases.
 
 ## Why a separate tool?
 
@@ -27,7 +27,10 @@ Use Bun + TypeScript for development, shared `node:sqlite` in read-only mode, st
 t3-sync/
   src/
     cli.ts             # arguments, exit codes, menu and confirmation
-    inventory.ts       # read-only Codex/T3 discovery and compatibility checks
+    providers.ts       # provider-specific local catalog adapters
+    acp.ts             # capability-based ACP discovery and pagination
+    gemini.ts          # load-only Gemini metadata fallback
+    inventory.ts       # read-only T3 reconciliation and compatibility checks
     reconcile.ts       # pure plan, stale/unknown decisions, result diff
     t3-client.ts       # scoped local auth and existing T3 RPC calls
     output.ts          # terminal summaries and JSON reporting
@@ -49,20 +52,20 @@ Local working prototype: `~/.local/bin/t3-codex-sync` and `~/.local/bin/t3-sync`
 
 1. Dry run by default; explicit confirmation for apply. Plan-based cleanup must revalidate the exact candidate IDs immediately before each deletion. Never turn an incomplete/failed scan, moved path, missing home directory, stale index, compressed transcript, or temporarily unavailable provider into evidence of deletion.
 2. Match by provider instance + native session ID, never title. Do not touch active runs, T3-owned threads, or imported threads with T3-only work. Mark questionable records protected/disconnected; no force override in MVP.
-3. Never modify Codex history, delete provider-native sessions, directly write SQLite, clear IndexedDB, or restart T3 just to synchronize. Apply only supported T3 server operations and verify resulting state.
-4. Local loopback only. Use temporary scoped credentials, revoke them in a `finally` block, no secret output, no telemetry, no transcript uploads. Read only metadata or bounded local records; don't load entire multi-GiB transcripts to estimate changes.
+3. Never modify original provider history, delete provider-native sessions, directly write SQLite, clear IndexedDB, or restart T3 just to synchronize. Apply only supported T3 server operations and verify resulting state.
+4. Local loopback only. Use temporary scoped credentials, revoke them in a `finally` block, no secret output or telemetry; t3-sync does not upload transcripts itself. T3 and its configured agents retain their normal network behavior. Read only metadata or bounded local records; don't load entire multi-GiB transcripts to estimate changes.
 5. Idempotent reruns, no duplicate imports; separate new imports from history refreshes and source metadata refreshes. Never equate a scan's project count with eligible session count, or successful RPC with a real update.
 
 ## Quality and release gates
 
 - Unit fixtures for project movement, compressed/segmented rollouts, missing vs inaccessible originals, protected/active threads, duplicate IDs, old/large transcripts, accurate counts, explicit confirmation and JSON output.
-- Integration test using isolated fixture databases and mocked local RPC; no mutations of real Codex/T3 data in CI. A separate opt-in smoke test against a running compatible T3, including preview, idempotent import and safe pruning of disposable test data.
+- Integration test using isolated fixture databases and mocked local RPC; no mutations of real provider/T3 data in CI. A separate opt-in smoke test against a running compatible T3, including preview, idempotent import and safe pruning of disposable test data.
 - `bun test`, typecheck, lint/format, dependency and artifact review. English README with install, examples, tested versions, limits, architecture and troubleshooting. MIT license; independent/unofficial disclaimer, no T3 logos/branding or implication of endorsement. Never commit private paths, UUIDs, session data, credentials or raw logs.
 - First release: one compiled JS package for Node.js, Bun and Deno on macOS arm64 (verified), plus a standalone binary. Linux support when exercised. Publish GitHub Releases with compiled binaries/checksums after verified native builds; do not claim Windows support before testing, do not add background installers or automatic updates in v0.1.
 
 ## Follow-up, not 0.1.0
 
-Unassigned external sessions (including `~/`): adopt them into the T3 `No project` UI grouping while retaining the original native cwd, without relocating files to managed scratch directories. Full history import using provider paginated APIs, per-session native import, incremental refresh of T3-used conversations, additional providers (Claude Code, then others), Linux/Windows compatibility, optional native upstream integration. These require supported T3 mechanisms; do not bypass import limits or rewrite T3's internal event store merely to claim full sync.
+Unassigned external sessions (including `~/`): adopt them into the T3 `No project` UI grouping while retaining the original native cwd, without relocating files to managed scratch directories. Full history import using provider paginated APIs, per-session transcript import outside ACP, incremental refresh of T3-used conversations, additional upstream-supported agent import sources, Linux/Windows compatibility, optional native upstream integration. These require supported T3 mechanisms; do not bypass import limits or rewrite T3's internal event store merely to claim full sync.
 
 ## Delivery sequence
 
