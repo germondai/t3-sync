@@ -14,10 +14,10 @@
     "typecheck": "tsc --noEmit",
     "build": "bun build src/cli.ts --compile --outfile dist/t3-sync",
     "install:local": "sh scripts/install-local.sh",
-    "check": "biome check src tests package.json tsconfig.json biome.json",
-    "format": "biome check --write src tests package.json tsconfig.json biome.json",
+    "check": "biome check src tests scripts package.json tsconfig.json biome.json",
+    "format": "biome check --write src tests scripts package.json tsconfig.json biome.json",
     "pack:check": "bun run build:js && bun pm pack --dry-run --ignore-scripts",
-    "build:js": "bun build src/cli.ts src/legacy.ts --outdir lib --target node --format esm --packages external",
+    "build:js": "bun build src/cli.ts src/legacy.ts --outdir lib --target node --format esm --packages external && bun scripts/portable-bin.ts",
     "prepack": "bun run build:js"
   },
   "engines": {

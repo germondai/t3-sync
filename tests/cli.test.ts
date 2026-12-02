@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 
 const runtimeArgs = process.versions.deno ? ['run', '-A'] : []
@@ -31,6 +31,34 @@ test('closed backend fails cleanly without stack trace', () => {
     assert.equal(result.status, 1)
     assert.equal(JSON.parse(result.stdout.toString()).kind, 'error')
     assert.doesNotMatch(result.stdout, /stack/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('packaged global launcher works with only the selected JS runtime on PATH', {
+  skip: !process.env.T3_SYNC_TEST_ENTRY || !!process.versions.deno || process.platform === 'win32',
+}, () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-sync-portable-bin-'))
+  try {
+    const name = process.versions.bun ? 'bun' : 'node'
+    symlinkSync(process.execPath, join(dir, name))
+    symlinkSync(resolve(entry), join(dir, 't3-sync'))
+    const launch = () =>
+      spawnSync('t3-sync', ['--version'], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: dir },
+      })
+    const result = launch()
+    assert.equal(result.status, 0)
+    assert.equal(result.stdout.trim(), '0.1.0')
+    if (name === 'bun') {
+      // An outdated Node on PATH must not prevent supported Bun from running.
+      writeFileSync(join(dir, 'node'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      const fallback = launch()
+      assert.equal(fallback.status, 0)
+      assert.equal(fallback.stdout.trim(), '0.1.0')
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
