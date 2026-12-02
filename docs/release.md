@@ -1,10 +1,13 @@
 # Release procedure
 
+The default branch is `dev`, where new features, fixes and version preparation happen. `main` is for stable milestones and official releases. Neither pushing source code nor merging a branch publishes a release. CI verifies changes only.
+
 1. Run `bun install --frozen-lockfile`, `bun run check`, `bun run typecheck` and `bun test`.
 2. Run a read-only smoke test against the intended compatible local T3 installation and confirm the interactive cancel path. Use disposable fixture data for destructive smoke tests.
 3. Run `bun run build` and verify `./dist/t3-sync --help` and `./dist/t3-sync status --json`. Build only the platform/runtime combination you have validated.
 4. Review all files that would be published. Exclude real session data, paths specific to the author's machine, credentials, caches and test logs. Keep version and changelog in sync.
-5. After publication is approved, create a public GitHub repository, tag a release, and attach the verified executable and checksum. Source installation remains available.
+5. Open a pull request from `dev` to `main` for the approved milestone. Confirm that CI passes on the resulting `main` commit.
+6. Only after release publication is separately approved, tag that exact commit (for example, `v0.1.0`), create the GitHub Release, and attach verified executables with checksums. Source installation remains available.
 
 Example for a local Apple Silicon artifact:
 
@@ -19,4 +22,4 @@ Do not claim support for a platform without testing it. This checklist does not 
 
 ## npm registry
 
-The package exposes a Bun-backed `t3-sync` executable and has an explicit publish file allowlist. Inspect the package using `bun pm pack --dry-run` and install a local tarball into an isolated global Bun directory before publishing. After publication is separately approved and a registry account is configured, a public package can be published with `bun publish --access public`. Users may then install it with `bun add -g t3-sync`. Do not publish test data, build archives or local credentials.
+The package exposes a Node-compatible JavaScript executable and has an explicit publish file allowlist. `prepack` builds JavaScript; the installed npm package does not need Bun. Inspect the package using `bun run pack:check`, run the cross-runtime tests, and verify a local tarball installation with Node.js, Bun and Deno before publishing. After publication is separately approved and a registry account is configured, a public package can be published with `bun publish --access public`. Users may then install it with `npm install -g t3-sync`, run it with `bunx --bun t3-sync`, or install it with `deno install -g -A -n t3-sync npm:t3-sync`. Do not publish test data, build archives or local credentials.

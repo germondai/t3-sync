@@ -1,6 +1,6 @@
 # t3-sync — project plan
 
-**Status:** v0.1.0 MVP implemented and validated locally; public repository/release not yet published. The sections below describe the original design and follow-up roadmap.
+**Status:** v0.1.0 MVP implemented and validated locally; public development repository prepared; the first official release is pending. The sections below describe the original design and follow-up roadmap.
 
 An independent, local-first CLI for reconciling external Codex sessions with T3 Code's imported conversations while T3 is running. The provider remains the source of truth. The tool does not delete or modify Codex sessions and does not directly write to T3's SQLite databases.
 
@@ -21,7 +21,7 @@ An independent, local-first CLI for reconciling external Codex sessions with T3 
 
 ## Implementation
 
-Use Bun + TypeScript, `bun:sqlite` in read-only mode, Bun's WebSocket client, built-in test runner, and a small prompt library such as `@clack/prompts`. No daemon, Electron app, web server, or custom database. Prefer standard platform libraries and one presentation dependency.
+Use Bun + TypeScript for development, shared `node:sqlite` in read-only mode, standard WebSocket, built-in test runner, and a small prompt library such as `@clack/prompts`. No daemon, Electron app, web server, or custom database. Prefer standard platform libraries and one presentation dependency.
 
 ```
 t3-sync/
@@ -58,7 +58,7 @@ Local working prototype: `~/.local/bin/t3-codex-sync` and `~/.local/bin/t3-sync`
 - Unit fixtures for project movement, compressed/segmented rollouts, missing vs inaccessible originals, protected/active threads, duplicate IDs, old/large transcripts, accurate counts, explicit confirmation and JSON output.
 - Integration test using isolated fixture databases and mocked local RPC; no mutations of real Codex/T3 data in CI. A separate opt-in smoke test against a running compatible T3, including preview, idempotent import and safe pruning of disposable test data.
 - `bun test`, typecheck, lint/format, dependency and artifact review. English README with install, examples, tested versions, limits, architecture and troubleshooting. MIT license; independent/unofficial disclaimer, no T3 logos/branding or implication of endorsement. Never commit private paths, UUIDs, session data, credentials or raw logs.
-- First release: source install/CLI from Bun on macOS arm64 (verified). Linux support when exercised. Publish GitHub Releases with compiled binaries/checksums after verified native builds; do not claim Windows support before testing, do not add background installers or automatic updates in v0.1.
+- First release: one compiled JS package for Node.js, Bun and Deno on macOS arm64 (verified), plus a standalone binary. Linux support when exercised. Publish GitHub Releases with compiled binaries/checksums after verified native builds; do not claim Windows support before testing, do not add background installers or automatic updates in v0.1.
 
 ## Follow-up, not 0.1.0
 
@@ -68,5 +68,5 @@ Unassigned external sessions (including `~/`): adopt them into the T3 `No projec
 
 1. Migrate the proven scripts into the standalone repository, preserve working local commands, isolate safety decisions, inventory, T3 API and UI.
 2. Polish CLI and implement focused tests/fixtures, compatibility guard, documentation, license and CI. Verify locally in one grouped test phase.
-3. Review diff and private-data boundary, prepare `v0.1.0` candidate and test installation/compiled binary. **Publish a public GitHub repository/release only after the owner explicitly authorizes publishing.**
+3. Review diff and private-data boundary, prepare `v0.1.0` candidate and test installation/compiled binary. Publish source to the development branch. Official GitHub releases and npm publication require separate approval.
 4. Optionally share the working tool as a comment on upstream #6680 rather than open a duplicate feature discussion. Follow [T3 contribution guidelines](https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md).
