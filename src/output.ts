@@ -16,67 +16,140 @@ export function formatSize(bytes: number): string {
     ? `${(bytes / 1024 ** 3).toFixed(2)} GiB`
     : `${(bytes / 1024 ** 2).toFixed(1)} MiB`
 }
-const labels: Record<SessionEntry['classification'], string> = {
-  new: 'Possible new imports',
-  refresh: 'Possible refreshes',
-  unchanged: 'Unchanged',
-  protected: 'Protected from history replacement',
-  limited: 'Outside importer limits',
-  relocated: 'Relocated sessions',
-  outside: 'Outside scanned project roots',
+
+function styles(color: boolean) {
+  const paint = (code: string, text: string) => (color ? `\x1b[${code}m${text}\x1b[0m` : text)
+  return {
+    heading: (s: string) => paint('1;36', s),
+    good: (s: string) => paint('1;32', s),
+    warning: (s: string) => paint('1;33', s),
+    dim: (s: string) => paint('2', s),
+    bold: (s: string) => paint('1', s),
+  }
+}
+
+export function renderPlan(plan: Plan, details = false, color = false): string {
+  const s = styles(color),
+    lines: string[] = []
+  const entries = (key: SessionEntry['classification']) =>
+    plan.sessions.filter((row) => row.classification === key)
+  const count = (key: SessionEntry['classification']) => entries(key).length
+  const pending = count('new') + count('refresh') + plan.stale.length
+  const mode =
+    plan.mode === 'import'
+      ? 'Import & refresh only'
+      : plan.mode === 'prune'
+        ? 'Stale cleanup only'
+        : 'Full sync'
+  const section = (title: string) => lines.push('', s.heading(`── ${title} ──`))
+  const row = (label: string, n: number, hint?: string, tone: 'good' | 'warning' | 'dim' = 'dim') =>
+    lines.push(
+      `  ${(n === 0 ? s.dim : s[tone])(String(n).padStart(3))}  ${label.padEnd(26)}${hint ? s.dim(hint) : ''}`,
+    )
+  const describe = (entry: SessionEntry) => {
+    lines.push(`       ${safeText(entry.title)}`)
+    lines.push(
+      `       ${s.dim(`${shortPath(entry.cwd)} · ${formatSize(entry.size)}${entry.reason ? ` · ${safeText(entry.reason.replace(homedir(), '~'))}` : ''}`)}`,
+    )
+  }
+  lines.push('', `${s.heading('◆ SYNC PREVIEW')}  ${s.dim('·')}  ${s.dim(mode)}`)
+  lines.push(
+    pending
+      ? s.bold(`  ${pending} potential change${pending === 1 ? '' : 's'} to review`)
+      : s.good('  ✓ No eligible changes found'),
+  )
+  lines.push(
+    plan.mode === 'prune'
+      ? `  ${plan.linkedCount} linked T3 imports checked`
+      : `  ${plan.sessions.length} named Codex sessions · ${plan.linkedCount} linked to T3 · ${plan.targets.length} projects in scope`,
+  )
+  section('Would change')
+  if (plan.mode !== 'prune') {
+    row('New imports', count('new'), 'Create missing T3 entries', 'good')
+    for (const entry of entries('new')) describe(entry)
+    row('History refreshes', count('refresh'), 'Update eligible imports', 'good')
+    for (const entry of entries('refresh')) describe(entry)
+  }
+  if (plan.mode !== 'import') {
+    row('Stale T3 imports', plan.stale.length, 'Remove only missing, unused imports', 'warning')
+    for (const item of plan.stale)
+      lines.push(`       ${safeText(item.title)} ${s.dim(`(${item.nativeId})`)}`)
+  } else lines.push(s.dim('       Cleanup is disabled in import-only mode.'))
+  if (plan.mode !== 'prune') {
+    section('Keep as-is')
+    row('Unchanged', count('unchanged'), 'Already up to date', 'good')
+    row('Protected histories', count('protected'), 'T3 has its own runs', 'warning')
+    if (details)
+      for (const entry of [...entries('unchanged'), ...entries('protected')]) describe(entry)
+    section('Skipped by scope or limits')
+    row('Importer age / size', count('limited'), '30 days / 4 GiB', 'warning')
+    row('Relocated sessions', count('relocated'), 'Original cwd differs', 'warning')
+    row('Outside scanned projects', count('outside'), 'No matching project in scope', 'warning')
+    if (details)
+      for (const entry of [...entries('limited'), ...entries('relocated'), ...entries('outside')])
+        describe(entry)
+  }
+  if (plan.protectedImports.length) {
+    section('Protected stale / unknown imports')
+    row('Retained', plan.protectedImports.length, 'Not safe to remove', 'warning')
+    if (details)
+      for (const item of plan.protectedImports)
+        lines.push(`       ${safeText(item.thread.title)} · ${safeText(item.reason)}`)
+  }
+  if (plan.mixedProjects.length || plan.scanTruncated || plan.unmatchedProjects.length) {
+    section('Warnings')
+    if (plan.mixedProjects.length)
+      lines.push(`  ! ${plan.mixedProjects.length} mixed-provider project(s) excluded.`)
+    if (plan.scanTruncated) lines.push(s.warning('  ! T3 scan is incomplete; cleanup is disabled.'))
+    for (const path of plan.unmatchedProjects)
+      lines.push(`  ! Unknown T3 project: ${shortPath(path)}`)
+  }
+  lines.push('', s.dim('Estimate only · T3 validates eligibility · Codex sessions stay untouched.'))
+  if (!details) lines.push(s.dim('Run t3-sync status --details to inspect every session.'))
+  return lines.join('\n')
 }
 export function printPlan(plan: Plan, details: boolean, color: boolean) {
-  const heading = (s: string) => (color ? `\x1b[1;36m${s}\x1b[0m` : s)
-  console.log(`\n${heading('SYNC PREVIEW')}  ·  No session changes yet`)
-  console.log(`  Projects to scan    ${plan.targets.length}`)
-  console.log(`  Codex inventory     ${plan.sessions.length} named sessions with files`)
-  console.log(`  Linked imports      ${plan.linkedCount}`)
-  console.log(`  Stale candidates    ${plan.stale.length}`)
-  console.log(`  Protected imports   ${plan.protectedImports.length}`)
-  console.log(`  Mixed projects      ${plan.mixedProjects.length} (excluded)`)
-  if (plan.scanTruncated) console.log('  Warning: T3 scan is incomplete; cleanup is disabled.')
-  for (const path of plan.unmatchedProjects) console.log(`  Unknown T3 project: ${shortPath(path)}`)
-  console.log(
-    '\nEstimates only: T3 decides import eligibility. No original Codex sessions are changed.',
-  )
-  for (const key of Object.keys(labels) as SessionEntry['classification'][]) {
-    const entries = plan.sessions.filter((s) => s.classification === key)
-    console.log(`\n${heading(labels[key])}: ${entries.length}`)
-    if (details || key === 'new' || key === 'refresh' || key === 'protected' || key === 'relocated')
-      for (const s of entries)
-        console.log(
-          `  ${safeText(s.title)} · ${shortPath(s.cwd)} · ${formatSize(s.size)}${s.reason ? ` · ${safeText(s.reason.replace(homedir(), '~'))}` : ''}`,
-        )
-  }
-  if (plan.stale.length) {
-    console.log(`\n${heading('Stale T3 imports to remove')}`)
-    for (const s of plan.stale) console.log(`  ${safeText(s.title)} (${s.nativeId})`)
-  }
-  for (const s of plan.protectedImports)
-    console.log(`  Retained: ${safeText(s.thread.title)} — ${s.reason}`)
-  if (!details) console.log('\nUse --details to list unchanged and skipped sessions.')
+  console.log(renderPlan(plan, details, color))
 }
-export function printResult(result: ApplyResult, color: boolean) {
-  const heading = (s: string) => (color ? `\x1b[1;32m${s}\x1b[0m` : s)
-  console.log(
-    `\n${heading('OBSERVED T3 CHANGES')}  ·  ${result.before} → ${result.after} linked imports in scope`,
+
+export function renderResult(result: ApplyResult, color = false): string {
+  const s = styles(color),
+    lines: string[] = []
+  const total = Object.values(result.changes).reduce((sum, items) => sum + items.length, 0)
+  lines.push('', s.heading('◆ SYNC RESULT'))
+  lines.push(
+    result.errors.length
+      ? s.warning(`  Finished with ${result.errors.length} error(s)`)
+      : s.good(
+          total
+            ? `  ✓ ${total} observed change${total === 1 ? '' : 's'}`
+            : '  ✓ No changes were necessary',
+        ),
   )
+  lines.push(`  ${result.before} → ${result.after} linked imports in scope`)
   for (const [key, label] of [
     ['new', 'New imports'],
     ['updated', 'Updated histories'],
-    ['metadata', 'Refreshed source metadata'],
-    ['removed', 'Removed imports'],
+    ['metadata', 'Source metadata refreshed'],
+    ['removed', 'Removed stale imports'],
   ] as const) {
-    const entries = result.changes[key]
-    console.log(`  ${label}: ${entries.length}`)
-    for (const name of entries) console.log(`    ${safeText(name)}`)
+    const items = result.changes[key]
+    lines.push(`  ${(items.length ? s.good : s.dim)(String(items.length).padStart(3))}  ${label}`)
+    for (const title of items) lines.push(`       ${safeText(title)}`)
   }
-  console.log(`  Skipped by T3: ${result.skipped}`)
-  for (const msg of result.retained) console.log(`  Retained: ${safeText(msg)}`)
-  for (const msg of result.errors) console.error(`  Error: ${safeText(msg)}`)
-  console.log(
-    result.errors.length
-      ? `\nFinished with ${result.errors.length} error(s). Run status before retrying.`
-      : '\nSync complete. Codex history is unchanged.',
+  if (result.skipped || result.retained.length || result.errors.length) {
+    lines.push('', s.heading('── Not applied ──'))
+    if (result.skipped)
+      lines.push(`  ${s.warning(String(result.skipped).padStart(3))}  Skipped by T3 importer`)
+    for (const msg of result.retained) lines.push(`  Retained: ${safeText(msg)}`)
+    for (const msg of result.errors) lines.push(`  Error: ${safeText(msg)}`)
+  }
+  lines.push(
+    '',
+    s.dim(result.errors.length ? 'Run status before retrying.' : 'Codex history is unchanged.'),
   )
+  return lines.join('\n')
+}
+export function printResult(result: ApplyResult, color: boolean) {
+  console.log(renderResult(result, color))
 }

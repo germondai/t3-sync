@@ -68,6 +68,7 @@ export interface SessionEntry extends NativeSession {
 }
 
 export interface Plan {
+  mode: Options['mode']
   targets: ProjectCandidate[]
   mixedProjects: ProjectCandidate[]
   scanTruncated: boolean

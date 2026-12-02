@@ -354,6 +354,7 @@ export class Inventory {
       (p) => !scan.candidates.some((c) => normalizePath(c.path) === p) && !this.projectId(p),
     )
     return {
+      mode: options.mode,
       targets,
       mixedProjects,
       scanTruncated: !!scan.truncated,
