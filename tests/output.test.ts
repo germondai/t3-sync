@@ -3,6 +3,8 @@ import { renderPlan, renderResult } from '../src/output.ts'
 import type { Plan, SessionEntry } from '../src/types.ts'
 
 const entry: SessionEntry = {
+  provider: 'codex',
+  providerInstanceId: 'codex',
   id: 'fixture',
   title: 'Example imported conversation',
   cwd: '/fixture/project',
@@ -25,7 +27,7 @@ const plan: Plan = {
 }
 test('compact preview separates changes, retained histories and skipped sessions', () => {
   const compact = renderPlan(plan)
-  expect(compact).toContain('No eligible changes found')
+  expect(compact).toContain('No locally estimated changes found')
   expect(compact).toContain('Would change')
   expect(compact).toContain('Keep as-is')
   expect(compact).toContain('Protected histories')

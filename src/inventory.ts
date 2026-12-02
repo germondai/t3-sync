@@ -1,50 +1,33 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import {
-  closeSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  realpathSync,
-  statSync,
-} from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { canPrune, classify, originIdentity, rolloutId, within } from './reconcile.ts'
-import type {
-  ImportedThread,
-  NativeSession,
-  Options,
-  Plan,
-  ScanResult,
-  Snapshot,
-  SourceIdentity,
+  catalogs,
+  type Homes,
+  type OriginState,
+  type ProviderCatalog,
+  providerRoots,
+} from './providers.ts'
+import { canPrune, classify } from './reconcile.ts'
+import { json, normalizePath, openReadOnly, requireSchema, rows, stat } from './storage.ts'
+import {
+  type AcpDiscovery,
+  type AcpOwner,
+  type AcpProject,
+  type ImportedThread,
+  type Options,
+  type Plan,
+  providerLabel,
+  type ScanResult,
+  type Snapshot,
+  type SourceIdentity,
+  sessionKey,
 } from './types.ts'
 
-export const homes = () => ({
-  codex: resolve(process.env.CODEX_HOME || join(homedir(), '.codex')),
-  t3: resolve(process.env.T3CODE_HOME || join(homedir(), '.t3')),
-})
-export type Homes = ReturnType<typeof homes>
-export function stat(path: string) {
-  try {
-    return statSync(path)
-  } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code === 'ENOENT' ||
-      (error as NodeJS.ErrnoException).code === 'ENOTDIR'
-    )
-      return undefined
-    throw error
-  }
-}
-export function normalizePath(path: string): string {
-  const full = resolve(
-    path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path,
-  )
-  return stat(full) ? realpathSync(full) : full
-}
+export { type Homes, homes } from './providers.ts'
+export { normalizePath, stat, transcriptCwd } from './storage.ts'
+
 export function runtimeOrigin(t3Home: string): string {
   const path = join(t3Home, 'userdata', 'server-runtime.json')
   if (!stat(path)) throw Error('T3 Code is not running. Open T3 Code and retry.')
@@ -59,74 +42,22 @@ export function runtimeOrigin(t3Home: string): string {
   return data.origin
 }
 
-function openReadOnly(path: string): DatabaseSync {
-  if (!stat(path)?.isFile())
-    throw Error(`Required database unavailable: ${path}. Check the configured data directories.`)
-  const db = new DatabaseSync(path, { readOnly: true })
-  db.exec('PRAGMA busy_timeout=5000; PRAGMA query_only=ON;')
-  return db
-}
-// SQL result types are known at these checked schema boundaries.
-function rows<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T[] {
-  return db.prepare(sql).all(...params) as T[]
-}
-function requireSchema(db: DatabaseSync, tables: Record<string, string[]>, label: string) {
-  for (const [table, columns] of Object.entries(tables)) {
-    const found = new Set(
-      db
-        .prepare(`PRAGMA table_info(${table})`)
-        .all()
-        .map((r) => r.name),
-    )
-    if (!columns.every((c) => found.has(c)))
-      throw Error(
-        `Unsupported ${label} schema (${table}). No changes were made. Run doctor or check compatibility.`,
-      )
-  }
-}
-function json(value: string | null | undefined): Record<string, unknown> {
-  try {
-    const decoded = JSON.parse(value || '{}')
-    return decoded && typeof decoded === 'object' && !Array.isArray(decoded) ? decoded : {}
-  } catch {
-    return {}
-  }
-}
 function sources(value: string | null): SourceIdentity[] {
   const records = json(value).importedTranscripts
   if (!Array.isArray(records)) return []
   const valid = records.every(
     (s) =>
       s &&
-      s.provider === 'codex' &&
+      typeof s.provider === 'string' &&
       typeof s.providerInstanceId === 'string' &&
       typeof s.providerSessionId === 'string' &&
       typeof s.filePath === 'string' &&
       typeof s.size === 'number' &&
+      (s.device === undefined || typeof s.device === 'number') &&
       (s.mtimeMs === null || typeof s.mtimeMs === 'number'),
   )
   return valid ? (records as SourceIdentity[]) : []
 }
-
-export function transcriptCwd(file: string): string | undefined {
-  if (!file.endsWith('.jsonl')) return
-  let fd: number | undefined
-  try {
-    fd = openSync(file, 'r')
-    const buf = Buffer.alloc(256 * 1024)
-    const n = readSync(fd, buf, 0, buf.length, 0)
-    const end = buf.subarray(0, n).indexOf(10)
-    if (end < 0) return
-    const line = JSON.parse(buf.subarray(0, end).toString('utf8'))
-    if (line.type === 'session_meta' && typeof line.payload?.cwd === 'string')
-      return normalizePath(line.payload.cwd)
-  } catch {
-    return
-  } finally {
-    if (fd !== undefined) closeSync(fd)
-  }
-}
-
 interface ImportRow {
   thread_id: string
   project_id: string
@@ -134,56 +65,46 @@ interface ImportRow {
   workspace_root: string
   resume_cursor_json: string | null
   runtime_payload_json: string | null
+  provider_name: string
+  provider_instance_id: string | null
   status: string
   runs: number
 }
-interface NativeRow {
-  id: string
-  cwd: string
-  title: string
-  rollout_path: string
+
+/** T3's native resume cursor differs across providers. Never infer identity from a title. */
+function importedIdentity(row: ImportRow, identity: SourceIdentity[]) {
+  const first = identity[0]
+  const instance = row.provider_instance_id || first?.providerInstanceId || row.provider_name
+  const id = first?.providerSessionId
+  const cursor = json(row.resume_cursor_json)
+  const valid =
+    !!id &&
+    row.thread_id === `import:${instance}:${id}` &&
+    identity.every(
+      (s) =>
+        s.provider === row.provider_name &&
+        s.providerInstanceId === instance &&
+        s.providerSessionId === id,
+    ) &&
+    (row.provider_name === 'codex'
+      ? cursor.threadId === id
+      : row.provider_name === 'claudeAgent'
+        ? cursor.threadId === row.thread_id && cursor.resume === id
+        : row.provider_name === 'pi'
+          ? identity.some((s) => cursor.threadId === s.filePath)
+          : false)
+  return { providerInstanceId: instance, nativeId: valid ? id : null }
 }
 
 export class Inventory {
-  readonly codex: DatabaseSync
-  readonly history: DatabaseSync
   readonly t3: DatabaseSync
   readonly dirs: Homes
+  private readonly providers: ProviderCatalog[]
+  private readonly instanceColumn: boolean
   constructor(dirs: Homes) {
     this.dirs = dirs
-    const opened: DatabaseSync[] = []
+    this.t3 = openReadOnly(join(dirs.t3, 'userdata', 'statev2.sqlite'))
     try {
-      this.codex = openReadOnly(join(dirs.codex, 'state_5.sqlite'))
-      opened.push(this.codex)
-      this.history = openReadOnly(join(dirs.codex, 'thread_history_1.sqlite'))
-      opened.push(this.history)
-      this.t3 = openReadOnly(join(dirs.t3, 'userdata', 'statev2.sqlite'))
-      opened.push(this.t3)
-      requireSchema(
-        this.codex,
-        {
-          threads: [
-            'id',
-            'cwd',
-            'name',
-            'title',
-            'rollout_path',
-            'source',
-            'archived',
-            'agent_path',
-          ],
-        },
-        'Codex',
-      )
-      requireSchema(
-        this.history,
-        {
-          thread_turns: ['thread_id'],
-          thread_items: ['thread_id'],
-          thread_history_projection_state: ['thread_id'],
-        },
-        'Codex history',
-      )
       requireSchema(
         this.t3,
         {
@@ -201,58 +122,52 @@ export class Inventory {
         },
         'T3',
       )
-      if (!stat(join(dirs.codex, 'sessions'))?.isDirectory())
-        throw Error('Codex sessions directory is unavailable. Cannot safely reconcile.')
+      this.instanceColumn = this.t3
+        .prepare('PRAGMA table_info(provider_session_runtime)')
+        .all()
+        .some((r) => r.name === 'provider_instance_id')
+      this.providers = catalogs(dirs)
     } catch (error) {
-      for (const db of opened) db.close()
+      this.t3.close()
       throw error
     }
   }
   close() {
-    this.codex.close()
-    this.history.close()
+    for (const catalog of this.providers) catalog.close()
     this.t3.close()
   }
-
-  /** Read file names, not multi-GiB transcript content. Throws on scan failures. */
-  rolloutFiles(includeArchived: boolean): Map<string, string[]> {
-    const result = new Map<string, string[]>()
-    for (const folder of includeArchived ? ['sessions', 'archived_sessions'] : ['sessions']) {
-      const root = join(this.dirs.codex, folder)
-      const info = stat(root)
-      if (!info) {
-        if (folder === 'sessions') throw Error('Codex session directory disappeared.')
-        continue
-      }
-      if (!info.isDirectory()) throw Error(`Invalid Codex ${folder} directory.`)
-      for (const rel of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
-        const id = rolloutId(rel)
-        if (id) result.set(id, [...(result.get(id) || []), join(root, rel)])
-      }
-    }
-    return result
+  providerChecks() {
+    return this.providers.map((p) => ({
+      name:
+        providerLabel(p.root.provider) +
+        (p.root.instance === p.root.provider ? '' : ` (${p.root.instance})`),
+      detail: p.note || 'Local session metadata available',
+      available: !p.note,
+    }))
   }
   imports(): ImportedThread[] {
     return rows<ImportRow>(
       this.t3,
-      `select t.thread_id,t.project_id,t.title,p.workspace_root,r.resume_cursor_json,r.runtime_payload_json,r.status,
+      `select t.thread_id,t.project_id,t.title,p.workspace_root,r.resume_cursor_json,r.runtime_payload_json,r.status,r.provider_name,
+      ${this.instanceColumn ? 'r.provider_instance_id' : 'null as provider_instance_id'},
       (select count(*) from orchestration_v2_projection_runs where thread_id=t.thread_id) as runs
       from orchestration_v2_projection_threads t join provider_session_runtime r on r.thread_id=t.thread_id
       join projection_projects p on p.project_id=t.project_id
-      where t.deleted_at is null and t.thread_id like 'import:codex:%' and r.provider_name='codex'`,
-    ).map((r) => ({
-      threadId: r.thread_id,
-      projectId: r.project_id,
-      cwd: r.workspace_root,
-      title: r.title,
-      nativeId:
-        typeof json(r.resume_cursor_json).threadId === 'string'
-          ? (json(r.resume_cursor_json).threadId as string)
-          : null,
-      sources: sources(r.runtime_payload_json),
-      runs: r.runs,
-      status: r.status,
-    }))
+      where t.deleted_at is null and t.thread_id like 'import:%'`,
+    ).map((r) => {
+      const identity = sources(r.runtime_payload_json)
+      return {
+        threadId: r.thread_id,
+        projectId: r.project_id,
+        cwd: r.workspace_root,
+        title: r.title,
+        provider: r.provider_name,
+        ...importedIdentity(r, identity),
+        sources: identity,
+        runs: r.runs,
+        status: r.status,
+      }
+    })
   }
   projectId(root: string): string | undefined {
     return rows<{ project_id: string }>(
@@ -261,93 +176,134 @@ export class Inventory {
       root,
     )[0]?.project_id
   }
-  /** Missing must be corroborated by the index, paginated history, and every rollout path. */
-  originalExists(thread: ImportedThread, fileIndex?: Map<string, string[]>): boolean {
-    const id = originIdentity(thread, this.dirs.codex)
-    if (!id) throw Error('Cannot verify provider identity or Codex home.')
-    if (this.codex.prepare('select 1 from threads where id=?').get(id)) return true
-    for (const table of ['thread_turns', 'thread_items', 'thread_history_projection_state'])
-      if (this.history.prepare(`select 1 from ${table} where thread_id=? limit 1`).get(id))
-        return true
-    if (thread.sources.some((s) => stat(s.filePath))) return true
-    return (fileIndex || this.rolloutFiles(true)).has(id)
-  }
-  sessions(imported: Map<string, ImportedThread>): NativeSession[] {
-    const files = this.rolloutFiles(false)
-    const homeRoot = normalizePath(homedir())
-    const sessions = rows<NativeRow>(
-      this.codex,
-      `select id,cwd,coalesce(nullif(name,''),title) as title,rollout_path from threads where archived=0 and agent_path is null and source in ('cli','vscode')`,
+  existingProjects(selected: string[] = []): AcpProject[] {
+    const chosen = new Set(selected.map(normalizePath))
+    return rows<{ project_id: string; workspace_root: string }>(
+      this.t3,
+      'select project_id,workspace_root from projection_projects where deleted_at is null',
     )
-    return sessions.flatMap((row) => {
-      if (!row.title || !row.cwd) return []
-      let file = row.rollout_path,
-        info = stat(file)
-      if (!info?.isFile()) {
-        const candidates = (files.get(row.id) || [])
-          .flatMap((file) => {
-            const info = stat(file)
-            return info?.isFile() ? [{ file, info }] : []
-          })
-          .sort((a, b) => b.info.mtimeMs - a.info.mtimeMs)
-        if (!candidates[0]) return []
-        file = candidates[0].file
-        info = candidates[0].info
-      }
-      if (!info?.isFile()) return []
-      return [
-        {
-          id: row.id,
-          title: row.title,
-          cwd: normalizePath(row.cwd),
-          homeCwd: normalizePath(row.cwd) === homeRoot,
-          file,
-          size: info.size,
-          mtimeMs: info.mtimeMs,
-          transcriptCwd:
-            imported.has(row.id) || !within(file, this.dirs.codex)
-              ? undefined
-              : transcriptCwd(file),
-        },
-      ]
-    })
+      .flatMap((r) => {
+        try {
+          if (
+            !stat(r.workspace_root)?.isDirectory() ||
+            (chosen.size && !chosen.has(normalizePath(r.workspace_root)))
+          )
+            return []
+          return [{ projectId: r.project_id, path: r.workspace_root }]
+        } catch {
+          return []
+        }
+      })
+      .sort((a, b) => a.path.localeCompare(b.path))
   }
-  plan(options: Options, scan: ScanResult): Plan {
-    const chosen = new Set(options.projects.map(normalizePath)),
-      matches = (p: string) => !chosen.size || chosen.has(normalizePath(p))
+  projectRoot(projectId: string): string | undefined {
+    return rows<{ workspace_root: string }>(
+      this.t3,
+      'select workspace_root from projection_projects where project_id=? and deleted_at is null',
+      projectId,
+    )[0]?.workspace_root
+  }
+  threadProject(threadId: string): string | undefined {
+    return rows<{ project_id: string }>(
+      this.t3,
+      'select project_id from orchestration_v2_projection_threads where thread_id=? and deleted_at is null',
+      threadId,
+    )[0]?.project_id
+  }
+  /** Read the same provider-native identity binding used by T3's ACP import service. */
+  acpOwner(instanceId: string, driver: string, sessionId: string): AcpOwner | null {
+    const owner = rows<{
+      thread_id: string
+      project_id: string
+      payload_json: string
+      runs: number
+    }>(
+      this.t3,
+      `select t.thread_id,t.project_id,t.payload_json,
+      (select count(*) from orchestration_v2_projection_runs where thread_id=t.thread_id) as runs
+      from orchestration_v2_projection_provider_threads p join orchestration_v2_projection_threads t on p.thread_id=t.thread_id
+      where t.deleted_at is null and p.driver=? and p.provider_instance_id=?
+      and json_extract(p.payload_json,'$.nativeThreadRef.nativeId')=? order by t.updated_at desc limit 1`,
+      driver,
+      instanceId,
+      sessionId,
+    )[0]
+    if (!owner) return null
+    const historyOrigin = json(owner.payload_json).historyOrigin
+    return {
+      threadId: owner.thread_id,
+      projectId: owner.project_id,
+      nativeHistoryPending:
+        typeof historyOrigin === 'string' && historyOrigin !== 'v1_import' && owner.runs === 0,
+    }
+  }
+  /** Only a provider's verified local store may establish deletion eligibility. */
+  originState(thread: ImportedThread, fresh = false): OriginState {
+    const catalog = this.providers.find(
+      (p) => p.root.provider === thread.provider && p.root.instance === thread.providerInstanceId,
+    )
+    if (!catalog) return 'unverified'
+    const state = catalog.origin(thread, fresh)
+    if (state !== 'absent') return state
+    // Preserve the existing default-instance-only cleanup contract. An
+    // ambiguous root or changed provider configuration must fail closed.
+    if (!catalog.root.cleanupSafe) return 'unverified'
+    if (fresh) {
+      try {
+        const current = providerRoots(this.dirs).find(
+          (p) => p.provider === thread.provider && p.instance === thread.providerInstanceId,
+        )
+        if (!current?.cleanupSafe || current.path !== catalog.root.path) return 'unverified'
+      } catch {
+        return 'unverified'
+      }
+    }
+    return state
+  }
+  plan(options: Options, scan: ScanResult, acp?: AcpDiscovery): Plan {
+    const scanTruncated = !!scan.truncated || !!acp?.incomplete
+    for (const catalog of this.providers) catalog.reset()
+    const chosen = new Set(options.projects.map(normalizePath))
+    const matches = (p: string) => !chosen.size || chosen.has(normalizePath(p))
     const targets =
       options.mode === 'prune'
         ? []
         : scan.candidates.filter(
-            (p) =>
-              matches(p.path) &&
-              p.sources.length === 1 &&
-              p.sources[0] === 'codex' &&
-              stat(p.path)?.isDirectory(),
+            (p) => matches(p.path) && p.sources.length > 0 && stat(p.path)?.isDirectory(),
           )
-    const mixedProjects = scan.candidates.filter(
-      (p) => matches(p.path) && p.sources.includes('codex') && p.sources.length > 1,
+    const mixedProjects = targets.filter((p) => p.sources.length > 1)
+    const imported = this.imports().filter((t) => matches(t.cwd))
+    const byId = new Map(
+      imported.flatMap((t) =>
+        t.nativeId ? [[sessionKey(t.providerInstanceId, t.nativeId), t] as const] : [],
+      ),
     )
-    const imported = this.imports().filter((t) => matches(t.cwd)),
-      byId = new Map(imported.flatMap((t) => (t.nativeId ? [[t.nativeId, t] as const] : [])))
-    const paths = new Set(targets.map((p) => normalizePath(p.path)))
-    const sessions =
-      options.mode === 'prune'
-        ? []
-        : this.sessions(byId)
-            .filter((s) => matches(s.cwd))
-            .map((s) => classify(s, byId.get(s.id), paths.has(s.cwd)))
+    const roots = new Map(targets.map((p) => [normalizePath(p.path), new Set(p.sources)]))
+    const native =
+      options.mode === 'prune' ? [] : this.providers.flatMap((catalog) => catalog.sessions(byId))
+    const sessions = native
+      .filter((s) => matches(s.cwd))
+      .map((s) =>
+        classify(
+          s,
+          byId.get(sessionKey(s.providerInstanceId, s.id)),
+          !!roots.get(s.cwd)?.has(s.provider),
+        ),
+      )
     const stale: ImportedThread[] = [],
       protectedImports: Plan['protectedImports'] = []
     if (options.mode !== 'import') {
-      const files = this.rolloutFiles(true)
       for (const t of imported) {
-        if (!originIdentity(t, this.dirs.codex)) {
-          protectedImports.push({ thread: t, reason: 'Unverified provider identity or Codex home' })
+        const origin = this.originState(t)
+        if (origin === 'present') continue
+        if (origin === 'unverified') {
+          protectedImports.push({
+            thread: t,
+            reason: 'Unverified provider identity, storage, or incomplete local inventory',
+          })
           continue
         }
-        if (this.originalExists(t, files)) continue
-        if (scan.truncated) {
+        if (scanTruncated) {
           protectedImports.push({ thread: t, reason: 'Incomplete T3 scan' })
           continue
         }
@@ -358,19 +314,39 @@ export class Inventory {
     const unmatchedProjects = [...chosen].filter(
       (p) => !scan.candidates.some((c) => normalizePath(c.path) === p) && !this.projectId(p),
     )
+    const scannedProviders = new Set(targets.flatMap((p) => p.sources))
+    const providerNotes = this.providers.flatMap((p) =>
+      p.note &&
+      (scannedProviders.has(p.root.provider) ||
+        imported.some((t) => t.providerInstanceId === p.root.instance))
+        ? [`${providerLabel(p.root.provider)} (${p.root.instance}): ${p.note}`]
+        : [],
+    )
+    for (const source of scannedProviders) {
+      if (!this.providers.some((p) => p.root.provider === source))
+        providerNotes.push(
+          `${providerLabel(source)}: T3 scans/imports this provider; local per-session estimates are unavailable.`,
+        )
+      else if (!sessions.some((s) => s.provider === source))
+        providerNotes.push(
+          `${providerLabel(source)}: T3 found project candidates but no matching local session metadata. The importer remains authoritative.`,
+        )
+    }
     return {
       mode: options.mode,
       targets,
       mixedProjects,
-      scanTruncated: !!scan.truncated,
+      scanTruncated,
       sessions,
       linkedCount: imported.length,
       stale,
       protectedImports,
       unmatchedProjects,
+      providerNotes,
+      ...(acp ? { acp } : {}),
     }
   }
-  snapshot(projectIds?: Set<string>): Snapshot {
+  snapshot(projectIds?: Set<string>, extraThreadIds = new Set<string>()): Snapshot {
     const threads = rows<{
       thread_id: string
       project_id: string
@@ -378,8 +354,23 @@ export class Inventory {
       runtime_payload_json: string | null
     }>(
       this.t3,
-      `select t.thread_id,t.project_id,t.title,r.runtime_payload_json from orchestration_v2_projection_threads t left join provider_session_runtime r on r.thread_id=t.thread_id where t.deleted_at is null and t.thread_id like 'import:codex:%'`,
+      `select t.thread_id,t.project_id,t.title,r.runtime_payload_json from orchestration_v2_projection_threads t left join provider_session_runtime r on r.thread_id=t.thread_id where t.deleted_at is null and t.thread_id like 'import:%'`,
     )
+    const known = new Set(threads.map((r) => r.thread_id))
+    for (const id of extraThreadIds) {
+      if (known.has(id)) continue
+      const extra = rows<{
+        thread_id: string
+        project_id: string
+        title: string
+        runtime_payload_json: string | null
+      }>(
+        this.t3,
+        'select t.thread_id,t.project_id,t.title,r.runtime_payload_json from orchestration_v2_projection_threads t left join provider_session_runtime r on r.thread_id=t.thread_id where t.deleted_at is null and t.thread_id=?',
+        id,
+      )
+      threads.push(...extra)
+    }
     const messages = this.t3.prepare(
       'select message_id,payload_json from orchestration_v2_projection_messages where thread_id=? order by message_id',
     )

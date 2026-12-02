@@ -30,12 +30,18 @@ export function within(path: string, root: string): boolean {
   )
 }
 
-export function originIdentity(thread: ImportedThread, codexHome: string): string | undefined {
+export function originIdentity(
+  thread: ImportedThread,
+  codexHome: string,
+  instance = 'codex',
+): string | undefined {
   const id = thread.nativeId
   if (
     !id ||
     !UUID.test(id) ||
-    thread.threadId !== `${IMPORT_PREFIX}${id}` ||
+    thread.provider !== 'codex' ||
+    thread.providerInstanceId !== instance ||
+    thread.threadId !== `${IMPORT_PREFIX}${instance}:${id}` ||
     !thread.sources.length
   )
     return
@@ -43,7 +49,7 @@ export function originIdentity(thread: ImportedThread, codexHome: string): strin
     !thread.sources.every(
       (source) =>
         source.provider === 'codex' &&
-        source.providerInstanceId === 'codex' &&
+        source.providerInstanceId === instance &&
         source.providerSessionId === id &&
         rolloutId(source.filePath) === id &&
         (within(source.filePath, resolve(codexHome, 'sessions')) ||
@@ -82,7 +88,11 @@ export function classify(
     reason?: string,
   ): SessionEntry => ({ ...session, classification, reason })
   const source = existing?.sources.find(
-    (s) => s.filePath === session.file && s.providerSessionId === session.id,
+    (s) =>
+      s.filePath === session.file &&
+      s.providerSessionId === session.id &&
+      s.provider === session.provider &&
+      s.providerInstanceId === session.providerInstanceId,
   )
   const unchanged =
     source &&

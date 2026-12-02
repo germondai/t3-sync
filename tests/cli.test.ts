@@ -12,7 +12,7 @@ const run = (...args: string[]) =>
 test('help and version do not need T3 to be running', () => {
   const help = run('--help')
   assert.equal(help.status, 0)
-  assert.match(help.stdout, /Never deletes Codex sessions/)
+  assert.match(help.stdout, /Never deletes original sessions/)
   const version = run('--version')
   assert.equal(version.stdout.trim(), '0.1.0')
 })

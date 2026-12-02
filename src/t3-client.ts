@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process'
+import { homedir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import { runtimeOrigin } from './inventory.ts'
-import type { ScanResult } from './types.ts'
+import type { AcpImportInput, AcpImportResult, AcpPage, AcpProvider, ScanResult } from './types.ts'
 
 interface Pending {
   method: string
@@ -17,6 +19,9 @@ export interface SyncClient {
   createProject(path: string): void
   threadStatus(threadId: string): unknown
   deleteThread(threadId: string): Promise<void>
+  providerCapabilities?(): Promise<AcpProvider[]>
+  listAcpSessions?(instanceId: string, projectId: string, cursor?: string): Promise<AcpPage>
+  importAcpSession?(input: AcpImportInput): Promise<AcpImportResult>
 }
 
 export class T3Client implements SyncClient {
@@ -138,7 +143,7 @@ export class T3Client implements SyncClient {
       this.sessionId = undefined
     }
   }
-  private rpc(method: string, payload: unknown): Promise<unknown> {
+  private rpc(method: string, payload: unknown, timeout = 240_000): Promise<unknown> {
     const ws = this.ws
     if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(Error('T3 is disconnected.'))
     return new Promise((resolve, reject) => {
@@ -147,7 +152,7 @@ export class T3Client implements SyncClient {
         this.pending.delete(id)
         reject(Error(`${method} timed out. Result is uncertain; run status before retrying.`))
         ws.close()
-      }, 240_000)
+      }, timeout)
       this.pending.set(id, { method, resolve, reject, timer })
       try {
         ws.send(JSON.stringify({ _tag: 'Request', id, tag: method, payload, headers: [] }))
@@ -168,10 +173,129 @@ export class T3Client implements SyncClient {
           typeof c.path === 'string' &&
           typeof c.title === 'string' &&
           Array.isArray(c.sources) &&
-          c.sources.every((s) => typeof s === 'string'),
+          c.sources.every((s) => typeof s === 'string' && s.length > 0) &&
+          Number.isInteger(c.threadCount) &&
+          c.threadCount >= 0 &&
+          (c.projectId === undefined || typeof c.projectId === 'string'),
       )
     )
       throw Error('Unsupported T3 scan response.')
+    return result
+  }
+  async providerCapabilities(): Promise<AcpProvider[]> {
+    const result = (await this.rpc('server.getConfig', {}, 20_000)) as {
+      providers?: unknown[]
+      settings?: { providerInstances?: Record<string, unknown> }
+    }
+    if (!Array.isArray(result?.providers)) throw Error('Provider capabilities unavailable.')
+    return result.providers.flatMap((value) => {
+      if (!value || typeof value !== 'object') return []
+      const p = value as Record<string, unknown>
+      const driver = typeof p.driver === 'string' ? p.driver : p.driverKind
+      if (typeof p.instanceId !== 'string' || typeof driver !== 'string') return []
+      const capability =
+        p.nativeSessions && typeof p.nativeSessions === 'object'
+          ? (p.nativeSessions as Record<string, unknown>)
+          : {}
+      const instance = result.settings?.providerInstances?.[p.instanceId] as
+        | { config?: { agentId?: unknown }; environment?: unknown[] }
+        | undefined
+      const agentId =
+        typeof instance?.config?.agentId === 'string' ? instance.config.agentId : undefined
+      // Gemini's official ACP agent supports loadSession but often not session/list.
+      // Read only its configured storage home, never credential values.
+      let geminiRoot: string | undefined
+      if (driver === 'acpRegistry' && (agentId === 'gemini' || agentId === 'gemini-cli')) {
+        const environment = Array.isArray(instance?.environment) ? instance.environment : []
+        const env = (name: string) => {
+          const item = environment.findLast(
+            (v) => v && typeof v === 'object' && (v as { name?: unknown }).name === name,
+          ) as { value?: unknown } | undefined
+          return item ? (typeof item.value === 'string' ? item.value : null) : undefined
+        }
+        const home =
+          env('GEMINI_CLI_HOME') ??
+          process.env.GEMINI_CLI_HOME ??
+          env(process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ??
+          homedir()
+        const sandbox = env('SANDBOX') ?? process.env.SANDBOX
+        if (
+          home &&
+          isAbsolute(home) &&
+          env('GEMINI_CLI_HOME') !== null &&
+          env(process.platform === 'win32' ? 'USERPROFILE' : 'HOME') !== null &&
+          env('SANDBOX') !== null
+        )
+          geminiRoot = join(
+            home,
+            ...(sandbox === 'sandbox-exec' ? ['.cache', '.gemini'] : ['.gemini']),
+          )
+      }
+      return [
+        {
+          instanceId: p.instanceId,
+          driver,
+          name: typeof p.displayName === 'string' ? p.displayName : p.instanceId,
+          availability:
+            typeof p.availability === 'string'
+              ? p.availability
+              : typeof p.status === 'string'
+                ? p.status
+                : 'unknown',
+          canList: capability.canList === true,
+          canImport: capability.canLoad === true || capability.canResume === true,
+          ...(agentId ? { agentId } : {}),
+          ...(geminiRoot ? { geminiRoot } : {}),
+        },
+      ]
+    })
+  }
+  async listAcpSessions(instanceId: string, projectId: string, cursor?: string): Promise<AcpPage> {
+    const result = (await this.rpc(
+      'server.listAcpRegistrySessions',
+      {
+        instanceId,
+        projectId,
+        ...(cursor === undefined ? {} : { cursor }),
+      },
+      30_000,
+    )) as AcpPage
+    const nullableString = (value: unknown) => value === null || typeof value === 'string'
+    if (
+      !result ||
+      !Array.isArray(result.sessions) ||
+      result.sessions.length > 256 ||
+      !nullableString(result.nextCursor) ||
+      typeof result.canLoad !== 'boolean' ||
+      typeof result.canResume !== 'boolean' ||
+      !result.sessions.every(
+        (s) =>
+          s &&
+          typeof s.sessionId === 'string' &&
+          s.sessionId.length > 0 &&
+          s.sessionId.length <= 1024 &&
+          typeof s.cwd === 'string' &&
+          s.cwd.length > 0 &&
+          s.cwd.length <= 4096 &&
+          nullableString(s.title) &&
+          nullableString(s.updatedAt) &&
+          nullableString(s.importedThreadId) &&
+          (s.nativeHistoryPending === undefined || typeof s.nativeHistoryPending === 'boolean'),
+      )
+    ) {
+      throw Error('Unsupported ACP session list response.')
+    }
+    return result
+  }
+  async importAcpSession(input: AcpImportInput): Promise<AcpImportResult> {
+    const result = (await this.rpc('server.importAcpRegistrySession', input)) as AcpImportResult
+    if (
+      !result ||
+      typeof result.threadId !== 'string' ||
+      !result.threadId ||
+      typeof result.imported !== 'boolean'
+    )
+      throw Error('Unsupported ACP import response.')
     return result
   }
   async importProject(projectId: string, path: string): Promise<ImportResult> {

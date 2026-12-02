@@ -1,15 +1,16 @@
 import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as prompts from '@clack/prompts'
 import pkg from '../package.json' with { type: 'json' }
+import { acpReady, acpTargets, discoverAcp } from './acp.ts'
 import { HELP, parseArgs } from './args.ts'
-import { type Homes, homes, Inventory, runtimeOrigin, stat } from './inventory.ts'
+import { type Homes, homes, Inventory, normalizePath, runtimeOrigin, stat } from './inventory.ts'
 import { printPlan, printResult, safeText } from './output.ts'
 import { applyPlan } from './sync.ts'
 import { T3Client } from './t3-client.ts'
-import type { Options, ScanResult } from './types.ts'
+import type { AcpDiscovery, AcpProvider, Options, ScanResult } from './types.ts'
 
 function colorEnabled(options: Options) {
   return !!process.stdout.isTTY && !options.noColor && !process.env.NO_COLOR
@@ -65,19 +66,27 @@ async function ensureBackend(dirs: Homes): Promise<boolean> {
 }
 function doctor(options: Options): number {
   const dirs = homes(),
-    checks: { name: string; ok: boolean; detail: string }[] = []
-  for (const name of ['codex', 't3']) {
+    checks: { name: string; ok: boolean; detail: string; optional?: boolean }[] = []
+  for (const name of ['t3']) {
     const v = version(name)
     checks.push({ name, ok: !!v, detail: v || 'Not installed or unavailable' })
   }
   try {
     const inv = new Inventory(dirs)
+    const providers = inv.providerChecks()
     inv.close()
     checks.push({
       name: 'Read-only database compatibility',
       ok: true,
-      detail: 'Required schemas found',
+      detail: 'Required T3 schemas found',
     })
+    for (const provider of providers)
+      checks.push({
+        name: provider.name,
+        optional: true,
+        ok: provider.available,
+        detail: `${provider.detail} (optional local inventory)`,
+      })
   } catch (error) {
     checks.push({
       name: 'Read-only database compatibility',
@@ -94,9 +103,10 @@ function doctor(options: Options): number {
   if (options.json) emitJson({ version: pkg.version, checks })
   else {
     console.log(`t3-sync ${pkg.version} • doctor`)
-    for (const c of checks) console.log(`${c.ok ? '✓' : '!'} ${c.name}: ${safeText(c.detail)}`)
+    for (const c of checks)
+      console.log(`${c.ok ? '✓' : '!'} ${safeText(c.name)}: ${safeText(c.detail)}`)
   }
-  return checks.every((c) => c.ok) ? 0 : 1
+  return checks.every((c) => c.ok || c.optional) ? 0 : 1
 }
 async function execute(
   options: Options,
@@ -111,43 +121,92 @@ async function execute(
     client = new T3Client(dirs.t3)
   try {
     let scan: ScanResult = { candidates: [] }
+    let acp: AcpDiscovery | undefined
     if (options.mode !== 'prune') {
       const indicator = interactive ? prompts.spinner() : undefined
-      indicator?.start('Scanning Codex projects')
+      indicator?.start('Scanning provider projects')
       try {
         await client.open(false)
         scan = await client.scan()
-        indicator?.stop(
-          `Found ${scan.candidates.filter((c) => c.sources.includes('codex')).length} Codex projects`,
-        )
       } catch (error) {
         indicator?.stop('Scan failed')
         throw error
-      } finally {
-        client.close()
       }
-    }
-    if (selectProjects) {
-      const candidates = scan.candidates.filter(
-        (c) => c.sources.length === 1 && c.sources[0] === 'codex' && stat(c.path)?.isDirectory(),
-      )
-      if (!candidates.length) {
-        prompts.log.info('No eligible Codex projects found.')
-        return 0
+      let providers: AcpProvider[] = []
+      if (!options.skipAcp) {
+        try {
+          providers = await client.providerCapabilities()
+        } catch {
+          acp = {
+            providers: [],
+            sessions: [],
+            incomplete: true,
+            outside: 0,
+            notes: ['T3 provider capabilities unavailable; ACP discovery skipped.'],
+          }
+        }
       }
-      const selection = await prompts.multiselect({
-        message: 'Choose projects to refresh',
-        options: candidates.map((c) => ({
-          value: c.path,
-          label: safeText(c.title),
-          hint: `${safeText(c.path.replace(homedir(), '~'))} · ${c.threadCount} scanned`,
-        })),
-        required: true,
-      })
-      if (prompts.isCancel(selection)) return cancelled()
-      options = { ...options, projects: selection }
+      indicator?.stop(`Found ${scan.candidates.length} native import project(s)`)
+      if (selectProjects) {
+        const candidates = new Map(
+          scan.candidates
+            .filter((c) => c.sources.length > 0 && stat(c.path)?.isDirectory())
+            .map((c) => [normalizePath(c.path), { ...c, acp: false }]),
+        )
+        if (providers.some(acpReady)) {
+          for (const p of inv.existingProjects()) {
+            const key = normalizePath(p.path)
+            const old = candidates.get(key)
+            if (old) old.acp = true
+            else
+              candidates.set(key, {
+                path: p.path,
+                title: basename(p.path),
+                projectId: p.projectId,
+                sources: [],
+                threadCount: 0,
+                acp: true,
+              })
+          }
+        }
+        if (!candidates.size) {
+          prompts.log.info('No eligible provider projects found.')
+          return 0
+        }
+        const selection = await prompts.multiselect({
+          message: 'Choose projects to refresh',
+          options: [...candidates.values()].map((c) => ({
+            value: c.path,
+            label: safeText(c.title),
+            hint: `${safeText(c.path.replace(homedir(), '~'))} · ${c.threadCount} native${c.acp ? ' + ACP scan' : ''}`,
+          })),
+          required: true,
+        })
+        if (prompts.isCancel(selection)) return cancelled()
+        options = { ...options, projects: selection }
+      }
+      if (!options.skipAcp && !acp) {
+        const spinner =
+          interactive || (process.stdout.isTTY && !options.json && !options.noColor)
+            ? prompts.spinner()
+            : undefined
+        if (providers.some(acpReady)) spinner?.start('Scanning ACP sessions (read-only)')
+        acp = await discoverAcp(
+          client,
+          providers,
+          inv.existingProjects(options.projects),
+          (id) => inv.threadProject(id),
+          (message) => spinner?.message(safeText(message)),
+          (instance, driver, id) => inv.acpOwner(instance, driver, id),
+        )
+        if (providers.some(acpReady))
+          spinner?.stop(
+            `ACP scan: ${acp.sessions.length} matching sessions${acp.incomplete ? ' (partial)' : ''}`,
+          )
+      }
+      client.close()
     }
-    const plan = inv.plan(options, scan)
+    const plan = inv.plan(options, scan, acp)
     if (!options.json) printPlan(plan, options.details, colorEnabled(options))
     if (!options.apply) {
       if (options.json) emitJson({ kind: 'preview', plan })
@@ -158,24 +217,16 @@ async function execute(
     if (interactive) {
       const prompt = plan.stale.length
         ? `Apply this plan and remove ${plan.stale.length} confirmed stale T3 import(s)?`
-        : 'Apply this plan? Codex history will not be modified.'
+        : 'Apply this plan? Original provider history will not be modified.'
       const yes = await prompts.confirm({ message: prompt, initialValue: false })
       if (prompts.isCancel(yes) || !yes) return cancelled()
     }
-    if (!plan.targets.length && !plan.stale.length) {
+    if (!plan.targets.length && !plan.stale.length && !acpTargets(plan.acp).length) {
       if (options.json)
         emitJson({
           kind: 'result',
           plan,
-          result: {
-            changes: { new: [], updated: [], metadata: [], removed: [] },
-            before: inv.snapshot().size,
-            after: inv.snapshot().size,
-            reportedImports: 0,
-            skipped: 0,
-            errors: [],
-            retained: [],
-          },
+          result: await applyPlan(inv, client, plan),
         })
       else {
         console.log('\nNothing to apply.')
@@ -194,7 +245,7 @@ async function execute(
       indicator?.stop(result.errors.length ? 'Finished with errors' : 'Synchronization finished')
       if (options.json) emitJson({ kind: 'result', plan, result })
       else printResult(result, colorEnabled(options))
-      if (interactive && !result.errors.length) prompts.outro('Done · Codex is unchanged')
+      if (interactive && !result.errors.length) prompts.outro('Done · Original sessions unchanged')
       return result.errors.length ? 1 : 0
     } catch (error) {
       indicator?.stop('Synchronization failed')
@@ -210,9 +261,9 @@ async function menu(options: Options): Promise<number> {
     console.log(HELP)
     return 0
   }
-  prompts.intro(`t3-sync  v${pkg.version}  ·  Codex → T3 Code`)
+  prompts.intro(`t3-sync  v${pkg.version}  ·  Agent sessions → T3 Code`)
   prompts.log.info(
-    'Local-only synchronization. No direct database writes. Codex sessions are never deleted.',
+    'Local-only synchronization. No direct database writes. Original sessions are never deleted.',
   )
   prompts.log.info(
     'T3 import limits apply: 30 days, 4 GiB and up to 200 messages. Used T3 threads are protected.',
