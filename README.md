@@ -75,14 +75,27 @@ t3-sync never installs agents, enables providers, changes sign-in state, or dele
 
 ## Install
 
-> **Development preview:** the source is available on `dev`. The first official release and npm publication are still pending.
+Requirements: [T3 Code](https://github.com/pingdotgg/t3code), its `t3` CLI on your PATH, and local session data from a supported agent. T3 Code needs a running local backend to synchronize sessions.
 
-### From source (available now)
+### npm and standalone releases
+
+Choose **one** JavaScript runtime:
+
+| Runtime | Run without installing globally | Global install | Run after global install |
+| --- | --- | --- | --- |
+| Node.js 22.13+ | `npx t3-sync` | `npm install -g t3-sync` | `t3-sync` |
+| Bun 1.4.4+ | `bunx --bun t3-sync` | `bun add -g t3-sync` | `t3-sync` |
+| Deno 2.9+ | `deno run -A npm:t3-sync` | `deno install -g -A -n t3-sync npm:t3-sync` | `t3-sync` |
+| No runtime | [Standalone executable](https://github.com/germondai/t3-sync/releases) | — | Run the downloaded executable |
+
+Bun is only a development/build dependency when using Node.js or Deno. The portable executable works after a global npm or Bun installation on macOS/Linux, even if only Bun is installed. It prefers supported Node.js and falls back to Bun. Use `bunx --bun` or `bun run --bun t3-sync` to explicitly select Bun. Deno installs its own permission-aware launcher. Deno's `-A` grants all permissions; the CLI uses local files, environment variables, subprocesses and loopback networking. macOS (Apple Silicon) is live-tested; macOS and Linux have CI fixture coverage. Windows has not been validated. See [compatibility](docs/compatibility.md) for exact versions.
+
+### From source
 
 Requirements: [Bun](https://bun.sh) for building the project, local session data from at least one supported provider, and [T3 Code](https://github.com/pingdotgg/t3code) with its `t3` CLI on your PATH. T3 Code needs a running local backend to synchronize sessions.
 
 ```sh
-git clone https://github.com/germondai/t3-sync.git
+git clone --branch main https://github.com/germondai/t3-sync.git
 cd t3-sync
 bun install --production --frozen-lockfile
 bun run build:js
@@ -102,20 +115,7 @@ Or create a global command with the local installer:
 bun run install:local
 ```
 
-This builds JavaScript and installs `t3-sync` and the compatibility command `t3-codex-sync` under `~/.local/bin`. The default launcher uses Node.js. Add the directory to your PATH if necessary. The installer refuses to replace existing commands unless you explicitly use `sh scripts/install-local.sh --replace`, which backs them up.
-
-### npm and standalone releases (planned)
-
-After the first registry publication, you will be able to choose **one** JavaScript runtime:
-
-| Runtime | Install / run |
-| --- | --- |
-| Node.js 22.13+ | `npm install -g t3-sync`, then `t3-sync` |
-| Bun 1.4.4+ | `bunx --bun t3-sync` |
-| Deno 2.9+ | `deno install -g -A -n t3-sync npm:t3-sync`, then `t3-sync` |
-| No runtime | Standalone executable from [GitHub Releases](https://github.com/germondai/t3-sync/releases) |
-
-Bun is only a development/build dependency when using Node.js or Deno. The npm executable uses a standard Node shebang; `bun add -g t3-sync` also installs it, but Bun-only users should run `bunx --bun t3-sync` or invoke the installed script with Bun explicitly. Deno needs local file, environment, subprocess and loopback-network access; `-A` grants all permissions. macOS (Apple Silicon) is live-tested; macOS and Linux have CI fixture coverage. Windows has not been validated. See [compatibility](docs/compatibility.md) for exact versions.
+This builds JavaScript and installs `t3-sync` and the compatibility command `t3-codex-sync` under `~/.local/bin`. The portable Unix launcher uses supported Node.js when available and falls back to Bun. Add the directory to your PATH if necessary. The installer refuses to replace existing commands unless you explicitly use `sh scripts/install-local.sh --replace`, which backs them up.
 
 ## Usage
 

@@ -11,7 +11,7 @@
 | Bun | 1.4.6 canary (33da2f337) |
 | Deno | 2.9.5 |
 
-The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. Runtime targets are Node.js 22.13+, Bun 1.4.4+ and Deno 2.9+; the versions above are the locally tested versions. Bun is required only to build from source or compile standalone binaries.
+The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. Runtime targets are Node.js 22.13+, Bun 1.4.4+ and Deno 2.9+; the versions above are the locally tested versions. Bun is required only to build from source or compile standalone binaries. Global npm and Bun installs expose the same portable Unix executable: supported Node.js is preferred, with Bun as a fallback. Deno uses its own global permission-aware launcher. Windows launcher behavior has not been validated.
 
 | Target | Verification |
 | --- | --- |
