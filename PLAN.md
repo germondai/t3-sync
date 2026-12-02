@@ -1,0 +1,72 @@
+# t3-sync — project plan
+
+**Status:** v0.1.0 MVP implemented and validated locally; public repository/release not yet published. The sections below describe the original design and follow-up roadmap.
+
+An independent, local-first CLI for reconciling external Codex sessions with T3 Code's imported conversations while T3 is running. The provider remains the source of truth. The tool does not delete or modify Codex sessions and does not directly write to T3's SQLite databases.
+
+## Why a separate tool?
+
+- T3 Code already offers project imports, but its built-in importer has limits (recent sessions, transcript size, retained message count) and does not provide a complete reconciliation workflow.
+- [t3-import](https://github.com/CarlosGtrz/t3-import) offers richer import/sync/replacement, but writes to T3's database and requires T3 to be closed.
+- [t3code-import](https://github.com/paulomanrique/t3code-import) also offers full-text imports with direct database writes and an offline workflow.
+- [T3 upstream Ideas #6680](https://github.com/pingdotgg/t3code/discussions/6680), including [#7748](https://github.com/pingdotgg/t3code/issues/7748), already tracks external session discovery/reconciliation. This project is an independent safe, manual, online workflow in the meantime, not a claim to invent synchronization.
+
+## 0.1.0 scope
+
+- Interactive English terminal menu: preview, import/refresh all, import/refresh selected projects, prune orphaned imports, full sync, quit.
+- Non-interactive commands: `t3-sync status`, `t3-sync sync --dry-run`, `t3-sync sync --apply`, flags `--project`, `--import-only`, `--prune-only`, `--json`, `--no-color`. Writes must be explicitly requested. Preserve existing local commands during migration.
+- Project picker with counts, clear progress, and a final report of actually added threads, updated histories, updated source metadata, removed imports, skipped records and errors. Collapsible/optional details for unchanged and unsupported sessions.
+- Show source inventory, project mapping, imported state, and reasons for skipped sessions (large/old transcript, relocated directory, unsupported provider, active or previously used T3 thread). Estimates must be distinguished from actual server results.
+- Detect a stopped T3 backend and offer to start it on an interactive terminal (never silently start or stop services). Clear errors on unsupported versions or missing dependencies.
+
+## Implementation
+
+Use Bun + TypeScript, `bun:sqlite` in read-only mode, Bun's WebSocket client, built-in test runner, and a small prompt library such as `@clack/prompts`. No daemon, Electron app, web server, or custom database. Prefer standard platform libraries and one presentation dependency.
+
+```
+t3-sync/
+  src/
+    cli.ts             # arguments, exit codes, menu and confirmation
+    inventory.ts       # read-only Codex/T3 discovery and compatibility checks
+    reconcile.ts       # pure plan, stale/unknown decisions, result diff
+    t3-client.ts       # scoped local auth and existing T3 RPC calls
+    output.ts          # terminal summaries and JSON reporting
+  tests/               # synthetic fixtures; never use a real user's sessions
+  docs/
+    compatibility.md
+  package.json
+  bun.lock
+  README.md
+  LICENSE
+  SECURITY.md
+  .github/workflows/
+  PLAN.md
+```
+
+Local working prototype: `~/.local/bin/t3-codex-sync` and `~/.local/bin/t3-sync`. Port their behavior, not personal data or logs. Reuse T3's importer and server-side thread operations; do not generate or insert orchestration events manually. Prefer the Codex app-server metadata API when available; isolate read-only schema-dependent fallbacks behind compatibility checks. Treat T3 internal RPC and SQLite schemas as version-sensitive, not stable public APIs.
+
+## Safety contracts
+
+1. Dry run by default; explicit confirmation for apply. Plan-based cleanup must revalidate the exact candidate IDs immediately before each deletion. Never turn an incomplete/failed scan, moved path, missing home directory, stale index, compressed transcript, or temporarily unavailable provider into evidence of deletion.
+2. Match by provider instance + native session ID, never title. Do not touch active runs, T3-owned threads, or imported threads with T3-only work. Mark questionable records protected/disconnected; no force override in MVP.
+3. Never modify Codex history, delete provider-native sessions, directly write SQLite, clear IndexedDB, or restart T3 just to synchronize. Apply only supported T3 server operations and verify resulting state.
+4. Local loopback only. Use temporary scoped credentials, revoke them in a `finally` block, no secret output, no telemetry, no transcript uploads. Read only metadata or bounded local records; don't load entire multi-GiB transcripts to estimate changes.
+5. Idempotent reruns, no duplicate imports; separate new imports from history refreshes and source metadata refreshes. Never equate a scan's project count with eligible session count, or successful RPC with a real update.
+
+## Quality and release gates
+
+- Unit fixtures for project movement, compressed/segmented rollouts, missing vs inaccessible originals, protected/active threads, duplicate IDs, old/large transcripts, accurate counts, explicit confirmation and JSON output.
+- Integration test using isolated fixture databases and mocked local RPC; no mutations of real Codex/T3 data in CI. A separate opt-in smoke test against a running compatible T3, including preview, idempotent import and safe pruning of disposable test data.
+- `bun test`, typecheck, lint/format, dependency and artifact review. English README with install, examples, tested versions, limits, architecture and troubleshooting. MIT license; independent/unofficial disclaimer, no T3 logos/branding or implication of endorsement. Never commit private paths, UUIDs, session data, credentials or raw logs.
+- First release: source install/CLI from Bun on macOS arm64 (verified). Linux support when exercised. Publish GitHub Releases with compiled binaries/checksums after verified native builds; do not claim Windows support before testing, do not add background installers or automatic updates in v0.1.
+
+## Follow-up, not 0.1.0
+
+Full history import using provider paginated APIs, per-session native import, incremental refresh of T3-used conversations, additional providers (Claude Code, then others), Linux/Windows compatibility, optional native upstream integration. These require supported T3 mechanisms; do not bypass import limits or rewrite T3's internal event store merely to claim full sync.
+
+## Delivery sequence
+
+1. Migrate the proven scripts into the standalone repository, preserve working local commands, isolate safety decisions, inventory, T3 API and UI.
+2. Polish CLI and implement focused tests/fixtures, compatibility guard, documentation, license and CI. Verify locally in one grouped test phase.
+3. Review diff and private-data boundary, prepare `v0.1.0` candidate and test installation/compiled binary. **Publish a public GitHub repository/release only after the owner explicitly authorizes publishing.**
+4. Optionally share the working tool as a comment on upstream #6680 rather than open a duplicate feature discussion. Follow [T3 contribution guidelines](https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md).
