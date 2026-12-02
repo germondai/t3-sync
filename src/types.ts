@@ -52,6 +52,7 @@ export interface NativeSession {
   size: number
   mtimeMs: number
   transcriptCwd?: string
+  homeCwd?: boolean
 }
 
 export type Classification =
@@ -61,6 +62,7 @@ export type Classification =
   | 'protected'
   | 'limited'
   | 'relocated'
+  | 'unassigned'
   | 'outside'
 export interface SessionEntry extends NativeSession {
   classification: Classification

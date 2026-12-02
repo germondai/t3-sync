@@ -62,7 +62,7 @@ Local working prototype: `~/.local/bin/t3-codex-sync` and `~/.local/bin/t3-sync`
 
 ## Follow-up, not 0.1.0
 
-Full history import using provider paginated APIs, per-session native import, incremental refresh of T3-used conversations, additional providers (Claude Code, then others), Linux/Windows compatibility, optional native upstream integration. These require supported T3 mechanisms; do not bypass import limits or rewrite T3's internal event store merely to claim full sync.
+Unassigned external sessions (including `~/`): adopt them into the T3 `No project` UI grouping while retaining the original native cwd, without relocating files to managed scratch directories. Full history import using provider paginated APIs, per-session native import, incremental refresh of T3-used conversations, additional providers (Claude Code, then others), Linux/Windows compatibility, optional native upstream integration. These require supported T3 mechanisms; do not bypass import limits or rewrite T3's internal event store merely to claim full sync.
 
 ## Delivery sequence
 

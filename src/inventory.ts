@@ -270,6 +270,7 @@ export class Inventory {
   }
   sessions(imported: Map<string, ImportedThread>): NativeSession[] {
     const files = this.rolloutFiles(false)
+    const homeRoot = normalizePath(homedir())
     const rows = this.codex
       .query<NativeRow, []>(
         `select id,cwd,coalesce(nullif(name,''),title) as title,rollout_path from threads where archived=0 and agent_path is null and source in ('cli','vscode')`,
@@ -296,6 +297,7 @@ export class Inventory {
           id: row.id,
           title: row.title,
           cwd: normalizePath(row.cwd),
+          homeCwd: normalizePath(row.cwd) === homeRoot,
           file,
           size: info.size,
           mtimeMs: info.mtimeMs,

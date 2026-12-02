@@ -84,9 +84,15 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
     section('Skipped by scope or limits')
     row('Importer age / size', count('limited'), '30 days / 4 GiB', 'warning')
     row('Relocated sessions', count('relocated'), 'Original cwd differs', 'warning')
+    row('No project / home', count('unassigned'), 'Home import unsupported by T3', 'warning')
     row('Outside scanned projects', count('outside'), 'No matching project in scope', 'warning')
     if (details)
-      for (const entry of [...entries('limited'), ...entries('relocated'), ...entries('outside')])
+      for (const entry of [
+        ...entries('limited'),
+        ...entries('relocated'),
+        ...entries('unassigned'),
+        ...entries('outside'),
+      ])
         describe(entry)
   }
   if (plan.protectedImports.length) {

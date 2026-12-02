@@ -106,6 +106,9 @@ describe('preview estimates', () => {
       classify({ ...session, transcriptCwd: '/old/project' }, undefined, true, now).classification,
     ).toBe('relocated')
     expect(classify(session, undefined, false, now).classification).toBe('outside')
+    expect(classify({ ...session, homeCwd: true }, undefined, false, now).classification).toBe(
+      'unassigned',
+    )
   })
 })
 

@@ -15,6 +15,8 @@ Other versions may work, but the tool checks the required tables and columns bef
 
 ## Known limitations
 
+- T3 deliberately excludes the home root and its managed scratch project from native imports. The `No project / home` classification identifies affected Codex sessions without changing their working directory. Safe support depends on an upstream external-session adoption mechanism that separates display grouping from runtime cwd.
+
 - T3 controls native importer eligibility and history retention. The current import limits are documented and intentionally respected.
 - File modifications, compaction and segmented rollout rotation can alter metadata without changing displayed messages. Result reporting distinguishes both.
 - A moved Codex session may retain an outdated `session_meta.cwd`; the preview marks it as relocated. No transcript is rewritten to force an import.

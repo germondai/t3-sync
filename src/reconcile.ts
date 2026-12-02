@@ -91,7 +91,13 @@ export function classify(
     Math.abs(source.mtimeMs - session.mtimeMs) <= 10
   if (unchanged) return label('unchanged')
   if (existing && existing.runs > 0) return label('protected', 'T3 has its own runs')
-  if (!inProject) return label('outside', 'Not in scanned project roots')
+  if (!inProject)
+    return session.homeCwd
+      ? label(
+          'unassigned',
+          'T3 excludes the home directory; No project uses managed scratch folders',
+        )
+      : label('outside', 'Not in scanned project roots')
   if (session.size > MAX_FILE_BYTES) return label('limited', 'Over 4 GiB')
   if (session.mtimeMs < now - MAX_AGE_MS) return label('limited', 'Older than 30 days')
   if (!existing && session.transcriptCwd && session.transcriptCwd !== session.cwd)

@@ -55,3 +55,12 @@ test('successful no-op result is unambiguous', () => {
   expect(text).toContain('No changes were necessary')
   expect(text).toContain('4  Skipped by T3 importer')
 })
+
+test('home sessions are identified separately from unmatched project roots', () => {
+  const result = renderPlan({
+    ...plan,
+    sessions: [{ ...entry, classification: 'unassigned', homeCwd: true }],
+  })
+  expect(result).toContain('1  No project / home')
+  expect(result).toContain('0  Outside scanned projects')
+})

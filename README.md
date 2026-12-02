@@ -70,7 +70,7 @@ Without `--apply`, CLI operations never modify threads. The interactive menu alw
 
 ## Limits
 
-This is a safe reconciliation tool, **not** a complete history migrator or backup utility. The T3 built-in importer in the tested version retains at most 200 messages and normally restricts import to recent sessions (30 days) and transcripts up to 4 GiB. T3 may refuse to refresh conversations that have their own T3 runs. Moved projects or sessions without recognized project roots may be skipped. The preview is an estimate; T3 validates eligibility when importing.
+This is a safe reconciliation tool, **not** a complete history migrator or backup utility. The T3 built-in importer in the tested version retains at most 200 messages and normally restricts import to recent sessions (30 days) and transcripts up to 4 GiB. T3 may refuse to refresh conversations that have their own T3 runs. Moved projects or sessions without recognized project roots may be skipped. Codex sessions whose cwd is `~/` appear separately as `No project / home`; T3 currently excludes them from its native importer. Its `No project` group uses managed scratch directories, not the original home cwd. The preview is an estimate; T3 validates eligibility when importing.
 
 Cleanup supports only the default local Codex provider. Mixed-provider projects are excluded because T3's project-level importer does not expose a per-provider filter. T3-created threads and imports from other provider instances are not pruned. Per-session import, continuous watching, complete history migration and additional providers are out of scope for v0.1.
 
