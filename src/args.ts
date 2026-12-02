@@ -14,12 +14,13 @@ Options:
   --import-only     Import/refresh, never delete T3 threads
   --prune-only      Remove verified unused stale imports only
   --details         Show skipped and unchanged session details
+  --skip-acp        Skip live ACP session listing (native importer only)
   --json            Machine-readable output; no interactive prompts
   --no-color        Disable colors
   --help            Show help
   --version         Show version
 
-Direction: Codex → T3 Code. Never deletes Codex sessions.
+Direction: Agent sessions → T3 Code (native + capable ACP providers). Never deletes original sessions.
 T3's native importer limits still apply.`
 
 export interface ParsedArgs {
@@ -57,6 +58,9 @@ export function parseArgs(args: string[], legacy = false): ParsedArgs {
         break
       case '--json':
         options.json = true
+        break
+      case '--skip-acp':
+        options.skipAcp = true
         break
       case '--no-color':
         options.noColor = true

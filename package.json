@@ -1,7 +1,7 @@
 {
   "name": "t3-sync",
   "version": "0.1.0",
-  "description": "Local-first CLI for previewing, importing and reconciling Codex sessions with T3 Code.",
+  "description": "Local-first CLI to sync native and ACP coding-agent sessions with T3 Code.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -14,10 +14,10 @@
     "typecheck": "tsc --noEmit",
     "build": "bun build src/cli.ts --compile --outfile dist/t3-sync",
     "install:local": "sh scripts/install-local.sh",
-    "check": "biome check src tests package.json tsconfig.json biome.json",
-    "format": "biome check --write src tests package.json tsconfig.json biome.json",
+    "check": "biome check src tests scripts package.json tsconfig.json biome.json",
+    "format": "biome check --write src tests scripts package.json tsconfig.json biome.json",
     "pack:check": "bun run build:js && bun pm pack --dry-run --ignore-scripts",
-    "build:js": "bun build src/cli.ts src/legacy.ts --outdir lib --target node --format esm --packages external",
+    "build:js": "bun build src/cli.ts src/legacy.ts --outdir lib --target node --format esm --packages external && bun scripts/portable-bin.ts",
     "prepack": "bun run build:js"
   },
   "engines": {
@@ -33,7 +33,16 @@
     "nodejs",
     "bun",
     "deno",
-    "sqlite"
+    "sqlite",
+    "claude-code",
+    "pi-coding-agent",
+    "acp",
+    "github-copilot",
+    "gemini-cli",
+    "antigravity",
+    "opencode",
+    "cursor",
+    "agent-client-protocol"
   ],
   "dependencies": {
     "@clack/prompts": "^1.9.0"

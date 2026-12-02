@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
-import type { ApplyResult, Plan, SessionEntry } from './types.ts'
+import { acpTargets, localGemini } from './acp.ts'
+import { type ApplyResult, type Plan, providerLabel, type SessionEntry } from './types.ts'
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally strip terminal control characters from provider metadata.
 export const safeText = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
@@ -34,7 +35,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
   const entries = (key: SessionEntry['classification']) =>
     plan.sessions.filter((row) => row.classification === key)
   const count = (key: SessionEntry['classification']) => entries(key).length
-  const pending = count('new') + count('refresh') + plan.stale.length
+  const pending = count('new') + count('refresh') + plan.stale.length + acpTargets(plan.acp).length
   const mode =
     plan.mode === 'import'
       ? 'Import & refresh only'
@@ -49,20 +50,26 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
   const describe = (entry: SessionEntry) => {
     lines.push(`       ${safeText(entry.title)}`)
     lines.push(
-      `       ${s.dim(`${shortPath(entry.cwd)} · ${formatSize(entry.size)}${entry.reason ? ` · ${safeText(entry.reason.replace(homedir(), '~'))}` : ''}`)}`,
+      `       ${s.dim(`${providerLabel(entry.provider)} · ${shortPath(entry.cwd)} · ${formatSize(entry.size)}${entry.reason ? ` · ${safeText(entry.reason.replace(homedir(), '~'))}` : ''}`)}`,
     )
   }
   lines.push('', `${s.heading('◆ SYNC PREVIEW')}  ${s.dim('·')}  ${s.dim(mode)}`)
   lines.push(
     pending
       ? s.bold(`  ${pending} potential change${pending === 1 ? '' : 's'} to review`)
-      : s.good('  ✓ No eligible changes found'),
+      : s.good('  ✓ No locally estimated changes found'),
   )
   lines.push(
     plan.mode === 'prune'
       ? `  ${plan.linkedCount} linked T3 imports checked`
-      : `  ${plan.sessions.length} named Codex sessions · ${plan.linkedCount} linked to T3 · ${plan.targets.length} projects in scope`,
+      : `  ${plan.sessions.length} locally indexed sessions · ${plan.linkedCount} native linked to T3 · ${plan.targets.length} projects in scope`,
   )
+  if (plan.mode !== 'prune' && plan.targets.length) {
+    const providers = [...new Set(plan.targets.flatMap((p) => p.sources))].map(providerLabel)
+    lines.push(
+      `  T3 scan: ${plan.targets.reduce((n, p) => n + p.threadCount, 0)} transcripts · ${safeText(providers.join(', '))}`,
+    )
+  }
   section('Would change')
   if (plan.mode !== 'prune') {
     row('New imports', count('new'), 'Create missing T3 entries', 'good')
@@ -70,10 +77,34 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
     row('History refreshes', count('refresh'), 'Update eligible imports', 'good')
     for (const entry of entries('refresh')) describe(entry)
   }
+  if (plan.acp) {
+    const acp = plan.acp
+    const actionable = acpTargets(acp)
+    row(
+      'ACP new imports',
+      actionable.filter((e) => e.classification === 'new').length,
+      'Native session adoption',
+      'good',
+    )
+    row(
+      'ACP history repairs',
+      actionable.filter((e) => e.classification === 'repair').length,
+      'Complete pending history',
+      'good',
+    )
+    for (const entry of actionable) {
+      lines.push(`       ${safeText(entry.title || 'ACP session')}`)
+      lines.push(
+        `       ${s.dim(`${safeText(entry.providerName)} · ${shortPath(entry.projectRoot)}`)}`,
+      )
+    }
+  }
   if (plan.mode !== 'import') {
     row('Stale T3 imports', plan.stale.length, 'Remove only missing, unused imports', 'warning')
     for (const item of plan.stale)
-      lines.push(`       ${safeText(item.title)} ${s.dim(`(${item.nativeId})`)}`)
+      lines.push(
+        `       ${safeText(item.title)} ${s.dim(`(${safeText(providerLabel(item.provider))} · ${item.nativeId})`)}`,
+      )
   } else lines.push(s.dim('       Cleanup is disabled in import-only mode.'))
   if (plan.mode !== 'prune') {
     section('Keep as-is')
@@ -95,6 +126,50 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
       ])
         describe(entry)
   }
+  if (plan.acp) {
+    section('ACP providers')
+    const acp = plan.acp
+    row(
+      'Already linked',
+      acp.sessions.filter((e) => e.classification === 'linked').length,
+      'Existing histories are retained',
+      'good',
+    )
+    row(
+      'Protected / unsupported',
+      acp.sessions.filter((e) => e.classification === 'blocked').length,
+      'No safe native adoption',
+      'warning',
+    )
+    if (acp.outside)
+      row('Outside project scope', acp.outside, 'Primary cwd does not match', 'warning')
+    for (const p of acp.providers) {
+      const status =
+        p.availability !== 'ready'
+          ? p.availability
+          : !p.canList && !localGemini(p)
+            ? 'no native ACP listing'
+            : !p.canImport
+              ? 'listing only'
+              : `${p.sessionsFound} sessions · ${p.projectsScanned} projects scanned${localGemini(p) ? ' · local metadata' : ''}${p.incomplete ? ' · partial' : ''}`
+      lines.push(`  ${safeText(p.name)} · ${s.dim(safeText(status))}`)
+    }
+    for (const note of acp.notes) lines.push(`  ! ${safeText(note)}`)
+    if (details)
+      for (const entry of acp.sessions.filter(
+        (e) => e.classification === 'linked' || e.classification === 'blocked',
+      )) {
+        lines.push(
+          `       ${safeText(entry.title || 'ACP session')} · ${s.dim(safeText(entry.providerName))}`,
+        )
+        lines.push(`       ${s.dim(shortPath(entry.projectRoot))}`)
+      }
+    lines.push(
+      s.dim(
+        '  ACP-linked threads are never automatically pruned. T3 repairs pending histories only.',
+      ),
+    )
+  }
   if (plan.protectedImports.length) {
     section('Protected stale / unknown imports')
     row('Retained', plan.protectedImports.length, 'Not safe to remove', 'warning')
@@ -102,15 +177,26 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
       for (const item of plan.protectedImports)
         lines.push(`       ${safeText(item.thread.title)} · ${safeText(item.reason)}`)
   }
-  if (plan.mixedProjects.length || plan.scanTruncated || plan.unmatchedProjects.length) {
+  if (
+    plan.mixedProjects.length ||
+    plan.scanTruncated ||
+    plan.unmatchedProjects.length ||
+    plan.providerNotes?.length
+  ) {
     section('Warnings')
     if (plan.mixedProjects.length)
-      lines.push(`  ! ${plan.mixedProjects.length} mixed-provider project(s) excluded.`)
+      lines.push(
+        `  ${plan.mixedProjects.length} multi-provider project(s) included; T3 imports all supported sources.`,
+      )
+    for (const note of plan.providerNotes || []) lines.push(`  ! ${safeText(note)}`)
     if (plan.scanTruncated) lines.push(s.warning('  ! T3 scan is incomplete; cleanup is disabled.'))
     for (const path of plan.unmatchedProjects)
       lines.push(`  ! Unknown T3 project: ${shortPath(path)}`)
   }
-  lines.push('', s.dim('Estimate only · T3 validates eligibility · Codex sessions stay untouched.'))
+  lines.push(
+    '',
+    s.dim('Estimate only · T3 validates eligibility · Original sessions stay untouched.'),
+  )
   if (!details) lines.push(s.dim('Run t3-sync status --details to inspect every session.'))
   return lines.join('\n')
 }
@@ -132,7 +218,7 @@ export function renderResult(result: ApplyResult, color = false): string {
             : '  ✓ No changes were necessary',
         ),
   )
-  lines.push(`  ${result.before} → ${result.after} linked imports in scope`)
+  lines.push(`  ${result.before} → ${result.after} linked threads in scope`)
   for (const [key, label] of [
     ['new', 'New imports'],
     ['updated', 'Updated histories'],
@@ -152,7 +238,11 @@ export function renderResult(result: ApplyResult, color = false): string {
   }
   lines.push(
     '',
-    s.dim(result.errors.length ? 'Run status before retrying.' : 'Codex history is unchanged.'),
+    s.dim(
+      result.errors.length
+        ? 'Run status before retrying.'
+        : 'Original provider history is unchanged.',
+    ),
   )
   return lines.join('\n')
 }

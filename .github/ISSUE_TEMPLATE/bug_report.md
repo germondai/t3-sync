@@ -18,7 +18,7 @@ Provide the smallest possible reproduction. Start with a dry run when relevant.
 - Operating system / architecture:
 - t3-sync version or commit:
 - Node.js, Bun, or Deno version:
-- Codex CLI version:
+- Provider (Codex, Claude Code, Pi, or other) and version:
 - T3 Code version:
 
 ## Additional context

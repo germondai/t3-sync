@@ -15,6 +15,8 @@ const segment = '00000000-0000-4000-8000-000000000002'
 const home = '/fixture/codex'
 const file = `${home}/sessions/rollout-2026-01-01-${id}.jsonl`
 const thread: ImportedThread = {
+  provider: 'codex',
+  providerInstanceId: 'codex',
   threadId: `import:codex:${id}`,
   projectId: 'p',
   cwd: '/fixture/project',
@@ -35,6 +37,8 @@ const thread: ImportedThread = {
 }
 const now = Date.now()
 const session: NativeSession = {
+  provider: 'codex',
+  providerInstanceId: 'codex',
   id,
   title: 'Synthetic session',
   cwd: thread.cwd,
