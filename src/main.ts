@@ -8,6 +8,7 @@ import { acpReady, acpTargets, discoverAcp } from './acp.ts'
 import { HELP, parseArgs } from './args.ts'
 import { type Homes, homes, Inventory, normalizePath, runtimeOrigin, stat } from './inventory.ts'
 import { printPlan, printResult, safeText } from './output.ts'
+import { runtimeRequirement, supportedRuntime } from './runtime.ts'
 import { applyPlan } from './sync.ts'
 import { T3Client } from './t3-client.ts'
 import type { AcpDiscovery, AcpProvider, Options, ScanResult } from './types.ts'
@@ -73,8 +74,12 @@ function doctor(options: Options): number {
   }
   try {
     const inv = new Inventory(dirs)
-    const providers = inv.providerChecks()
-    inv.close()
+    let providers: ReturnType<Inventory['providerChecks']>
+    try {
+      providers = inv.providerChecks()
+    } finally {
+      inv.close()
+    }
     checks.push({
       name: 'Read-only database compatibility',
       ok: true,
@@ -102,9 +107,9 @@ function doctor(options: Options): number {
   }
   if (options.json) emitJson({ version: pkg.version, checks })
   else {
-    console.log(`t3-sync ${pkg.version} • doctor`)
+    console.log(`t3-sync ${pkg.version}: doctor`)
     for (const c of checks)
-      console.log(`${c.ok ? '✓' : '!'} ${safeText(c.name)}: ${safeText(c.detail)}`)
+      console.log(`${c.ok ? 'OK' : '!'} ${safeText(c.name)}: ${safeText(c.detail)}`)
   }
   return checks.every((c) => c.ok || c.optional) ? 0 : 1
 }
@@ -178,7 +183,7 @@ async function execute(
           options: [...candidates.values()].map((c) => ({
             value: c.path,
             label: safeText(c.title),
-            hint: `${safeText(c.path.replace(homedir(), '~'))} · ${c.threadCount} native${c.acp ? ' + ACP scan' : ''}`,
+            hint: `${safeText(c.path.replace(homedir(), '~'))}, ${c.threadCount} native${c.acp ? ' + ACP scan' : ''}`,
           })),
           required: true,
         })
@@ -210,7 +215,7 @@ async function execute(
     if (!options.json) printPlan(plan, options.details, colorEnabled(options))
     if (!options.apply) {
       if (options.json) emitJson({ kind: 'preview', plan })
-      else if (interactive) prompts.outro('Preview complete · No changes made')
+      else if (interactive) prompts.outro('Preview complete. No changes made.')
       else console.log('\nDry run. Use sync --apply to make changes.')
       return 0
     }
@@ -245,7 +250,7 @@ async function execute(
       indicator?.stop(result.errors.length ? 'Finished with errors' : 'Synchronization finished')
       if (options.json) emitJson({ kind: 'result', plan, result })
       else printResult(result, colorEnabled(options))
-      if (interactive && !result.errors.length) prompts.outro('Done · Original sessions unchanged')
+      if (interactive && !result.errors.length) prompts.outro('Done. Original sessions unchanged.')
       return result.errors.length ? 1 : 0
     } catch (error) {
       indicator?.stop('Synchronization failed')
@@ -261,7 +266,7 @@ async function menu(options: Options): Promise<number> {
     console.log(HELP)
     return 0
   }
-  prompts.intro(`t3-sync  v${pkg.version}  ·  Agent sessions → T3 Code`)
+  prompts.intro(`t3-sync v${pkg.version}: Sync agent sessions to T3 Code`)
   prompts.log.info(
     'Local-only synchronization. No direct database writes. Original sessions are never deleted.',
   )
@@ -317,6 +322,8 @@ export async function main(args: string[], legacy = false): Promise<number> {
       console.log(pkg.version)
       return 0
     }
+    if (!supportedRuntime(process.versions))
+      throw Error(`Update your runtime. Required: ${runtimeRequirement}.`)
     if (command === 'doctor') return doctor(options)
     if (command === 'menu') return await menu(options)
     return await execute(options)

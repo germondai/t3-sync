@@ -22,7 +22,7 @@ const MAX_PAIRS = 100
 const MAX_SESSIONS = 10000
 const SCAN_BUDGET_MS = 90000
 
-/** ACP APIs are per existing T3 project and may be paginated. Never invent a session ID. */
+/** List native session IDs for an existing T3 project, with bounded pagination. */
 export async function listAcpPair(
   client: AcpReader,
   instanceId: string,
@@ -120,8 +120,7 @@ export async function discoverAcp(
     result.notes.push(
       'ACP listing needs an existing T3 project. Add the project in T3, then run status again.',
     )
-  // At most two provider workers, serial within each provider. This avoids
-  // starting an ACP process for every project at once.
+  // Limit concurrent ACP processes to two providers, one project each.
   await Promise.all(
     Array.from({ length: Math.min(2, ready.length) }, async () => {
       while (nextProvider < ready.length) {
@@ -140,7 +139,7 @@ export async function discoverAcp(
           }
           pairs++
           progress(
-            `Scanning ACP · ${provider.name} · ${provider.projectsScanned + 1}/${projects.length} projects`,
+            `Scanning ACP: ${provider.name}, ${provider.projectsScanned + 1}/${projects.length} projects`,
           )
           try {
             const listed = await listProviderPair(

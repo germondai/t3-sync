@@ -37,7 +37,10 @@ export function runtimeOrigin(t3Home: string): string {
   } catch {
     throw Error('T3 runtime is not ready. Wait for T3 Code to start and retry.')
   }
-  if (!data.origin || !/^http:\/\/(127\.0\.0\.1|\[::1\]):\d+$/.test(data.origin))
+  if (
+    typeof data?.origin !== 'string' ||
+    !/^http:\/\/(127\.0\.0\.1|\[::1\]):\d+$/.test(data.origin)
+  )
     throw Error('T3 runtime must use a local loopback address.')
   return data.origin
 }

@@ -1,6 +1,6 @@
 # Security
 
-The project is currently in development. Until the first official release, security fixes target the `dev` branch; afterward, the latest stable release will be supported. This tool is intended for a trusted user's local T3 Code environment, not for remote or multi-tenant administration.
+Security fixes target the latest stable release. Use a patched runtime from the supported release lines in [compatibility](docs/compatibility.md). This tool is intended for a trusted user's local T3 Code environment, not for remote or multi-tenant administration.
 
 - Original provider history and T3 database files are treated as read-only. Changes go through the local authenticated T3 server.
 - Authentication is short-lived and scoped. t3-sync itself has no telemetry or credential persistence and communicates with the loopback T3 backend only. T3 and configured agents may make their normal provider network requests.

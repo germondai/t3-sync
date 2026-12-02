@@ -1,6 +1,6 @@
-# t3-sync — project plan
+# t3-sync project plan
 
-**Status:** v0.1.0 MVP implemented and validated locally; public development repository prepared; the first official release is pending. The sections below describe the original design and follow-up roadmap.
+**Status:** v0.1.0 MVP implemented and validated locally; published on GitHub and npm. The sections below describe the original design and follow-up roadmap.
 
 An independent, local-first CLI for reconciling external provider sessions with T3 Code's imported conversations while T3 is running. The provider remains the source of truth. The tool does not delete or modify original provider sessions and does not directly write to T3's SQLite databases.
 

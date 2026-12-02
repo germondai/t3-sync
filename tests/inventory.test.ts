@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, test } from 'node:test'
 import { discoverAcp } from '../src/acp.ts'
-import { Inventory } from '../src/inventory.ts'
+import { Inventory, runtimeOrigin } from '../src/inventory.ts'
 import { applyPlan } from '../src/sync.ts'
 import type { SyncClient } from '../src/t3-client.ts'
 import type { AcpProvider, AcpSession, Options, Plan, Provider } from '../src/types.ts'
@@ -840,4 +840,15 @@ test('all requested list-capable ACP agents use the same generic adoption plan',
     result.providers.every((p) => p.projectsScanned === 1),
     true,
   )
+})
+
+test('runtime metadata rejects invalid origins with a compatibility error', () => {
+  const home = join(root, 't3')
+  const file = join(home, 'userdata', 'server-runtime.json')
+  for (const data of [null, { origin: 123 }, { origin: 'https://example.com' }]) {
+    writeFileSync(file, JSON.stringify(data))
+    assert.throws(() => runtimeOrigin(home), /local loopback address/)
+  }
+  writeFileSync(file, JSON.stringify({ origin: 'http://127.0.0.1:1234' }))
+  assert.equal(runtimeOrigin(home), 'http://127.0.0.1:1234')
 })

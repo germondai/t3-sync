@@ -7,11 +7,11 @@
 | macOS | Apple Silicon (arm64) |
 | Codex CLI | 0.173.0 |
 | T3 Code Nightly | 0.1.14-nightly.20261202.5611 |
-| Node.js | 26.7.0 |
-| Bun | 1.4.6 canary (33da2f337) |
-| Deno | 2.9.5 |
+| Node.js | 22.23.5, 24.22.3, 26.13.1 |
+| Bun | 1.4.5 |
+| Deno | 2.9.8 |
 
-The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. Runtime targets are Node.js 22.13+, Bun 1.4.4+ and Deno 2.9+; the versions above are the locally tested versions. Bun is required only to build from source or compile standalone binaries. Global npm and Bun installs expose the same portable Unix executable: supported Node.js is preferred, with Bun as a fallback. Deno uses its own global permission-aware launcher. Windows launcher behavior has not been validated.
+The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. The supported minimums are Node.js 22.23.5, 24.22.3 and 26.13.1 (respective LTS lines), Bun 1.4.5 and Deno 2.9.8. These versions include recent runtime security fixes; use the newest patched release available in your supported line. Bun is required only to build from source or compile standalone binaries. Global npm and Bun installs expose the same portable Unix executable: supported Node.js is preferred, with Bun as a fallback. Deno uses its own global permission-aware launcher. Windows launcher behavior has not been validated.
 
 | Target | Verification |
 | --- | --- |
@@ -19,7 +19,9 @@ The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:chi
 | macOS / Linux | Automated CI: lint, typecheck, fixture tests on Node.js, Bun and Deno, build and CLI smoke checks |
 | Windows | Not validated |
 
-The runtime requirements describe target versions, not a claim that every older combination has been live-tested. Other T3 versions may work, but the tool checks the required tables and columns before reading or changing anything. Runtime integration depends on T3's internal orchestration protocol 2, `agentSessions.scan`, `agentSessions.import`, and `orchestration.dispatchCommand` for deleting an unused orphaned T3 thread. It uses the existing T3 local auth CLI to issue and revoke temporary scopes. `doctor` checks version availability, metadata schemas and runtime configuration; it is not a comprehensive guarantee of future RPC compatibility.
+Security baseline (2026-12-02): [Node.js October security releases](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) cover CVE-2026-111497 (Node2Shell); the [November security releases](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases) set the newer Node.js floors. [Bun 1.4.4](https://bun.com/blog/bun-v1.4.4) includes Brotli fixes, and [Bun 1.4.5](https://bun.com/blog/bun-v1.4.5) includes subsequent security updates. [Deno 2.9.8](https://github.com/denoland/deno/releases/tag/v2.9.8) is the latest stable release in its supported line at review time. This is a point-in-time baseline, not a guarantee against future vulnerabilities. The next [Node.js security releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases) are scheduled for December 9.
+
+The runtime requirements describe tested fixture versions, not a claim that every runtime combination has been live-tested. Other T3 versions may work, but the tool checks the required tables and columns before reading or changing anything. Runtime integration depends on T3's internal orchestration protocol 2, `agentSessions.scan`, `agentSessions.import`, and `orchestration.dispatchCommand` for deleting an unused orphaned T3 thread. It uses the existing T3 local auth CLI to issue and revoke temporary scopes. `doctor` checks version availability, metadata schemas and runtime configuration; it is not a comprehensive guarantee of future RPC compatibility.
 
 ## Provider storage
 

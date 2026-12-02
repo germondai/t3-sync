@@ -25,8 +25,13 @@ export function openReadOnly(path: string): DatabaseSync {
   if (!stat(path)?.isFile())
     throw Error(`Required database unavailable: ${path}. Check the configured data directories.`)
   const db = new DatabaseSync(path, { readOnly: true })
-  db.exec('PRAGMA busy_timeout=5000; PRAGMA query_only=ON;')
-  return db
+  try {
+    db.exec('PRAGMA busy_timeout=5000; PRAGMA query_only=ON;')
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
 }
 // SQL result types are known at these checked schema boundaries.
 export function rows<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T[] {

@@ -68,7 +68,7 @@ export async function applyPlan(
           !stat(root)?.isDirectory()
         )
           throw Error('ACP project changed after preview.')
-        progress(`Rechecking ACP sessions · ${first.providerName}`)
+        progress(`Rechecking ACP sessions: ${first.providerName}`)
         let provider = plan.acp?.providers.find((p) => p.instanceId === first.instanceId)
         if (!provider) throw Error('ACP provider not in reviewed plan.')
         if (localGemini(provider)) {
@@ -107,7 +107,7 @@ export async function applyPlan(
                 s.nativeHistoryPending === current.nativeHistoryPending,
             )
           ) {
-            retained.push(`${label} — ACP session missing, moved, or ambiguous`)
+            retained.push(`${label}: ACP session missing, moved, or ambiguous`)
             continue
           }
           if (planned.classification === 'repair') {
@@ -117,7 +117,7 @@ export async function applyPlan(
               !current.importedThreadId ||
               inv.threadProject(current.importedThreadId) !== planned.projectId
             ) {
-              retained.push(`${label} — ACP binding or pending history changed`)
+              retained.push(`${label}: ACP binding or pending history changed`)
               continue
             }
           } else if (current.importedThreadId) {
@@ -131,7 +131,7 @@ export async function applyPlan(
             !stat(latestRoot)?.isDirectory()
           )
             throw Error('ACP project changed before import.')
-          progress(`Importing ACP · ${planned.providerName} · ${label}`)
+          progress(`Importing ACP: ${planned.providerName}, ${label}`)
           const result = await client.importAcpSession({
             instanceId: planned.instanceId,
             projectId: planned.projectId,
@@ -155,7 +155,7 @@ export async function applyPlan(
     }
   }
   if (errors.length || plan.scanTruncated)
-    retained.push(...plan.stale.map((t) => `${t.title} — incomplete import/scan; cleanup skipped`))
+    retained.push(...plan.stale.map((t) => `${t.title}: incomplete import/scan; cleanup skipped`))
   else
     for (const planned of plan.stale) {
       progress(`Checking stale import: ${planned.title}`)
@@ -172,7 +172,7 @@ export async function applyPlan(
           inv.originState(current, true) !== 'absent' ||
           !liveCanPrune(client.threadStatus(current.threadId))
         ) {
-          retained.push(`${planned.title} — source returned, identity changed, or thread in use`)
+          retained.push(`${planned.title}: source returned, identity changed, or thread in use`)
           continue
         }
         // T3 has no atomic delete-if-stale RPC. Recheck source and T3 state immediately before dispatch.
@@ -188,7 +188,7 @@ export async function applyPlan(
           inv.originState(latest, true) !== 'absent' ||
           !liveCanPrune(client.threadStatus(latest.threadId))
         ) {
-          retained.push(`${planned.title} — state changed`)
+          retained.push(`${planned.title}: state changed`)
           continue
         }
         await client.deleteThread(latest.threadId)
