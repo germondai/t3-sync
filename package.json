@@ -15,7 +15,8 @@
     "build": "bun build src/cli.ts --compile --outfile dist/t3-sync",
     "install:local": "sh scripts/install-local.sh",
     "check": "biome check src tests package.json tsconfig.json biome.json",
-    "format": "biome check --write src tests package.json tsconfig.json biome.json"
+    "format": "biome check --write src tests package.json tsconfig.json biome.json",
+    "pack:check": "bun pm pack --dry-run"
   },
   "engines": {
     "bun": ">=1.2.0"
@@ -34,5 +35,13 @@
     "@biomejs/biome": "^2.6.9",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "files": [
+    "src/",
+    "docs/compatibility.md",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

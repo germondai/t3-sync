@@ -21,6 +21,14 @@ Unofficial community tool. Not affiliated with or endorsed by T3 Code or OpenAI.
 
 ## Install
 
+Once the package is published to the public npm registry, installation will be available via:
+
+```sh
+bun add -g t3-sync
+```
+
+Until then, install from source below.
+
 Requirements: [Bun](https://bun.sh), local [Codex CLI](https://github.com/openai/codex), and T3 Code with its `t3` CLI on your PATH. T3 Code must have a running local backend for synchronization. On macOS, the interactive menu can offer to start the app.
 
 Clone this repository, then:
@@ -78,6 +86,8 @@ bun test
 bun run build
 ./dist/t3-sync --help
 ```
+
+GitHub Actions runs linting, typechecking, synthetic tests, package inspection and a CLI build on pull requests and pushes. It does not access local conversations or publish releases.
 
 The test suite uses temporary synthetic SQLite databases and mocked T3 operations, never real user chats. `bun run build` produces a platform-native executable. See [release notes](docs/release.md) for packaging.
 

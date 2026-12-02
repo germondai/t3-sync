@@ -16,3 +16,7 @@ shasum -a 256 t3-sync-darwin-arm64.tar.gz > SHA256SUMS
 ```
 
 Do not claim support for a platform without testing it. This checklist does not publish anything by itself.
+
+## npm registry
+
+The package exposes a Bun-backed `t3-sync` executable and has an explicit publish file allowlist. Inspect the package using `bun pm pack --dry-run` and install a local tarball into an isolated global Bun directory before publishing. After publication is separately approved and a registry account is configured, a public package can be published with `bun publish --access public`. Users may then install it with `bun add -g t3-sync`. Do not publish test data, build archives or local credentials.
