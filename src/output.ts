@@ -42,7 +42,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
       : plan.mode === 'prune'
         ? 'Stale cleanup only'
         : 'Full sync'
-  const section = (title: string) => lines.push('', s.heading(`── ${title} ──`))
+  const section = (title: string) => lines.push('', s.heading(title))
   const row = (label: string, n: number, hint?: string, tone: 'good' | 'warning' | 'dim' = 'dim') =>
     lines.push(
       `  ${(n === 0 ? s.dim : s[tone])(String(n).padStart(3))}  ${label.padEnd(26)}${hint ? s.dim(hint) : ''}`,
@@ -50,24 +50,24 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
   const describe = (entry: SessionEntry) => {
     lines.push(`       ${safeText(entry.title)}`)
     lines.push(
-      `       ${s.dim(`${providerLabel(entry.provider)} · ${shortPath(entry.cwd)} · ${formatSize(entry.size)}${entry.reason ? ` · ${safeText(entry.reason.replace(homedir(), '~'))}` : ''}`)}`,
+      `       ${s.dim(`${providerLabel(entry.provider)}, ${shortPath(entry.cwd)}, ${formatSize(entry.size)}${entry.reason ? `, ${safeText(entry.reason.replace(homedir(), '~'))}` : ''}`)}`,
     )
   }
-  lines.push('', `${s.heading('◆ SYNC PREVIEW')}  ${s.dim('·')}  ${s.dim(mode)}`)
+  lines.push('', `${s.heading('Sync preview')}: ${s.dim(mode)}`)
   lines.push(
     pending
       ? s.bold(`  ${pending} potential change${pending === 1 ? '' : 's'} to review`)
-      : s.good('  ✓ No locally estimated changes found'),
+      : s.good('  No locally estimated changes found'),
   )
   lines.push(
     plan.mode === 'prune'
       ? `  ${plan.linkedCount} linked T3 imports checked`
-      : `  ${plan.sessions.length} locally indexed sessions · ${plan.linkedCount} native linked to T3 · ${plan.targets.length} projects in scope`,
+      : `  ${plan.sessions.length} locally indexed sessions, ${plan.linkedCount} native linked to T3, ${plan.targets.length} project${plan.targets.length === 1 ? '' : 's'} in scope`,
   )
   if (plan.mode !== 'prune' && plan.targets.length) {
     const providers = [...new Set(plan.targets.flatMap((p) => p.sources))].map(providerLabel)
     lines.push(
-      `  T3 scan: ${plan.targets.reduce((n, p) => n + p.threadCount, 0)} transcripts · ${safeText(providers.join(', '))}`,
+      `  T3 scan: ${plan.targets.reduce((n, p) => n + p.threadCount, 0)} transcripts, ${safeText(providers.join(', '))}`,
     )
   }
   section('Would change')
@@ -95,7 +95,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
     for (const entry of actionable) {
       lines.push(`       ${safeText(entry.title || 'ACP session')}`)
       lines.push(
-        `       ${s.dim(`${safeText(entry.providerName)} · ${shortPath(entry.projectRoot)}`)}`,
+        `       ${s.dim(`${safeText(entry.providerName)}, ${shortPath(entry.projectRoot)}`)}`,
       )
     }
   }
@@ -103,7 +103,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
     row('Stale T3 imports', plan.stale.length, 'Remove only missing, unused imports', 'warning')
     for (const item of plan.stale)
       lines.push(
-        `       ${safeText(item.title)} ${s.dim(`(${safeText(providerLabel(item.provider))} · ${item.nativeId})`)}`,
+        `       ${safeText(item.title)} ${s.dim(`(${safeText(providerLabel(item.provider))}, ${item.nativeId})`)}`,
       )
   } else lines.push(s.dim('       Cleanup is disabled in import-only mode.'))
   if (plan.mode !== 'prune') {
@@ -151,8 +151,8 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
             ? 'no native ACP listing'
             : !p.canImport
               ? 'listing only'
-              : `${p.sessionsFound} sessions · ${p.projectsScanned} projects scanned${localGemini(p) ? ' · local metadata' : ''}${p.incomplete ? ' · partial' : ''}`
-      lines.push(`  ${safeText(p.name)} · ${s.dim(safeText(status))}`)
+              : `${p.sessionsFound} sessions, ${p.projectsScanned} projects scanned${localGemini(p) ? ', local metadata' : ''}${p.incomplete ? ', partial' : ''}`
+      lines.push(`  ${safeText(p.name)}: ${s.dim(safeText(status))}`)
     }
     for (const note of acp.notes) lines.push(`  ! ${safeText(note)}`)
     if (details)
@@ -160,7 +160,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
         (e) => e.classification === 'linked' || e.classification === 'blocked',
       )) {
         lines.push(
-          `       ${safeText(entry.title || 'ACP session')} · ${s.dim(safeText(entry.providerName))}`,
+          `       ${safeText(entry.title || 'ACP session')}, ${s.dim(safeText(entry.providerName))}`,
         )
         lines.push(`       ${s.dim(shortPath(entry.projectRoot))}`)
       }
@@ -175,7 +175,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
     row('Retained', plan.protectedImports.length, 'Not safe to remove', 'warning')
     if (details)
       for (const item of plan.protectedImports)
-        lines.push(`       ${safeText(item.thread.title)} · ${safeText(item.reason)}`)
+        lines.push(`       ${safeText(item.thread.title)}, ${safeText(item.reason)}`)
   }
   if (
     plan.mixedProjects.length ||
@@ -195,7 +195,7 @@ export function renderPlan(plan: Plan, details = false, color = false): string {
   }
   lines.push(
     '',
-    s.dim('Estimate only · T3 validates eligibility · Original sessions stay untouched.'),
+    s.dim('Preview is an estimate. T3 validates eligibility. Original sessions stay untouched.'),
   )
   if (!details) lines.push(s.dim('Run t3-sync status --details to inspect every session.'))
   return lines.join('\n')
@@ -208,17 +208,17 @@ export function renderResult(result: ApplyResult, color = false): string {
   const s = styles(color),
     lines: string[] = []
   const total = Object.values(result.changes).reduce((sum, items) => sum + items.length, 0)
-  lines.push('', s.heading('◆ SYNC RESULT'))
+  lines.push('', s.heading('Sync result'))
   lines.push(
     result.errors.length
       ? s.warning(`  Finished with ${result.errors.length} error(s)`)
       : s.good(
           total
-            ? `  ✓ ${total} observed change${total === 1 ? '' : 's'}`
-            : '  ✓ No changes were necessary',
+            ? `  ${total} observed change${total === 1 ? '' : 's'}`
+            : '  No changes were necessary',
         ),
   )
-  lines.push(`  ${result.before} → ${result.after} linked threads in scope`)
+  lines.push(`  Linked threads in scope: ${result.before} before, ${result.after} after`)
   for (const [key, label] of [
     ['new', 'New imports'],
     ['updated', 'Updated histories'],
@@ -230,7 +230,7 @@ export function renderResult(result: ApplyResult, color = false): string {
     for (const title of items) lines.push(`       ${safeText(title)}`)
   }
   if (result.skipped || result.retained.length || result.errors.length) {
-    lines.push('', s.heading('── Not applied ──'))
+    lines.push('', s.heading('Not applied'))
     if (result.skipped)
       lines.push(`  ${s.warning(String(result.skipped).padStart(3))}  Skipped by T3 importer`)
     for (const msg of result.retained) lines.push(`  Retained: ${safeText(msg)}`)

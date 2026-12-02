@@ -1,8 +1,16 @@
 # Changelog
 
-## 0.1.0 — 2026-12-02
+## 0.1.1 (2026-12-02)
 
-- Local Codex, Claude Code and Pi → T3 Code session synchronization through the running T3 backend.
+- Require patched runtime versions and skip unsupported Node.js installations in the portable launcher.
+- Improve CLI messages and documentation without changing synchronization behavior.
+- Handle invalid T3 runtime metadata consistently and close database handles on initialization or doctor errors.
+- Verify the supported runtime versions with synthetic fixtures.
+- Add a dry-run demo using synthetic data.
+
+## 0.1.0 (2026-12-02)
+
+- Synchronization of local Codex, Claude Code and Pi sessions to T3 Code through the running T3 backend.
 - Interactive English menu, project selection, dry runs and explicit confirmation.
 - Global and project-scoped import/refresh, verified cleanup of unused orphaned imports, and compatibility checks.
 - Distinct observed changes for new imports, message history, metadata refreshes and removals.

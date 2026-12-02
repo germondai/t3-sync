@@ -7,27 +7,15 @@
 
 <p align="center">
   <a href="https://github.com/germondai/t3-sync/actions/workflows/ci.yml"><img src="https://github.com/germondai/t3-sync/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI" /></a>
+  <a href="https://www.npmjs.com/package/t3-sync"><img src="https://img.shields.io/npm/v/t3-sync" alt="npm version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license" /></a>
 </p>
 
-## **Welcome** to <a href="https://github.com/germondai/t3-sync" target="_blank">**t3-sync**</a>! 👋
+A command-line tool for importing and refreshing local coding agent sessions in T3 Code. Preview changes and clean up unused stale imports while T3 Code is running. All changes go through T3 APIs; original provider sessions remain untouched.
 
-A small, independent CLI for keeping your local AI coding sessions in sync with T3 Code.
+![Dry-run preview using synthetic data](docs/assets/demo.gif)
 
-**Native and ACP agent sessions → T3 Code.** Preview changes, import or refresh eligible conversations, and clean up unused stale imports — without closing T3 Code, directly writing SQLite, or deleting an original provider session.
-
-```text
-◆ t3-sync v0.1.0 · Agent sessions → T3 Code
-│  Local-only synchronization. Original sessions are never deleted.
-◇ Choose an action
-│  ● Preview all changes
-│  ○ Import & refresh all projects
-│  ○ Select projects to refresh
-│  ○ Clean up stale imports
-│  ○ Full sync
-│  ○ Check compatibility
-│  ○ Exit
-```
+The demo shows the preview output using synthetic data. No sessions were modified.
 
 Unofficial community tool. Not affiliated with or endorsed by T3 Code or OpenAI.
 
@@ -67,7 +55,7 @@ ACP preserves already-linked conversations and repairs pending imports; complete
 
 ### Using ACP providers
 
-1. In T3, enable and authenticate your agent. If needed, use **Settings → Providers → Add provider → Show more** to add a compatible ACP agent. Follow the [T3 ACP setup guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-acp.md).
+1. In T3, enable and authenticate your agent. If needed, use **Settings > Providers > Add provider > Show more** to add a compatible ACP agent. Follow the [T3 ACP setup guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-acp.md).
 2. Add the project to T3 if it is not there already. ACP discovery requires an existing T3 project and matches the session's primary working directory.
 3. Run `t3-sync status`, or choose **Preview all changes** in the menu, then review the proposed imports before applying.
 
@@ -83,10 +71,12 @@ Choose **one** JavaScript runtime:
 
 | Runtime | Run without installing globally | Global install | Run after global install |
 | --- | --- | --- | --- |
-| Node.js 22.13+ | `npx t3-sync` | `npm install -g t3-sync` | `t3-sync` |
-| Bun 1.4.4+ | `bunx --bun t3-sync` | `bun add -g t3-sync` | `t3-sync` |
-| Deno 2.9+ | `deno run -A npm:t3-sync` | `deno install -g -A -n t3-sync npm:t3-sync` | `t3-sync` |
-| No runtime | [Standalone executable](https://github.com/germondai/t3-sync/releases) | — | Run the downloaded executable |
+| Node.js 22.23.5+, 24.22.3+ or 26.13.1+ (LTS) | `npx t3-sync` | `npm install -g t3-sync` | `t3-sync` |
+| Bun 1.4.5+ | `bunx --bun t3-sync` | `bun add -g t3-sync` | `t3-sync` |
+| Deno 2.9.8+ | `deno run -A npm:t3-sync` | `deno install -g -A -n t3-sync npm:t3-sync` | `t3-sync` |
+| No runtime | [Standalone executable](https://github.com/germondai/t3-sync/releases) | Not applicable | Run the downloaded executable |
+
+Use the latest security patch in your supported runtime line. See [runtime requirements](docs/compatibility.md#runtime-and-platform-compatibility) for the rationale.
 
 Bun is only a development/build dependency when using Node.js or Deno. The portable executable works after a global npm or Bun installation on macOS/Linux, even if only Bun is installed. It prefers supported Node.js and falls back to Bun. Use `bunx --bun` or `bun run --bun t3-sync` to explicitly select Bun. Deno installs its own permission-aware launcher. Deno's `-A` grants all permissions; the CLI uses local files, environment variables, subprocesses and loopback networking. macOS (Apple Silicon) is live-tested; macOS and Linux have CI fixture coverage. Windows has not been validated. See [compatibility](docs/compatibility.md) for exact versions.
 
@@ -185,6 +175,6 @@ Bug reports, feature ideas and pull requests are welcome. Use [synthetic or reda
 ---
 
 <p align="center">
-    <span>Made with ❤️ by</span>
+    <span>Maintained by</span>
     <a href="https://github.com/germondai" target="_blank">@germondai</a>
 </p>

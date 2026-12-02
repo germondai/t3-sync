@@ -57,7 +57,7 @@ function metadata(file: string, budget: { remaining: number }) {
 /**
  * Gemini CLI exposes ACP loadSession but not necessarily session/list.
  * Only use its own project registry/ownership markers and session metadata,
- * and confirm the project hash. Never launch the agent or read message bodies.
+ * and confirm the project hash. Read bounded prefixes without launching the agent.
  */
 export function listGeminiSessions(
   root: string,

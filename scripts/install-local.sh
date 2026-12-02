@@ -27,6 +27,6 @@ for name in t3-sync t3-codex-sync; do
   temp="$dest.t3-sync-install-$$"
   ln -s "$target" "$temp"
   mv -f "$temp" "$dest"
-  echo "Installed $name → $target"
+  echo "Installed $name at $target"
 done
 case ":$PATH:" in *":$bin_dir:"*) ;; *) echo "Add $bin_dir to PATH to use these commands." ;; esac

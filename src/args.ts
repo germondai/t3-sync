@@ -20,7 +20,7 @@ Options:
   --help            Show help
   --version         Show version
 
-Direction: Agent sessions → T3 Code (native + capable ACP providers). Never deletes original sessions.
+Sync agent sessions to T3 Code (native and compatible ACP providers). Never deletes original sessions.
 T3's native importer limits still apply.`
 
 export interface ParsedArgs {
