@@ -67,6 +67,22 @@ Local working prototype: `~/.local/bin/t3-codex-sync` and `~/.local/bin/t3-sync`
 
 Unassigned external sessions (including `~/`): adopt them into the T3 `No project` UI grouping while retaining the original native cwd, without relocating files to managed scratch directories. Full history import using provider paginated APIs, per-session transcript import outside ACP, incremental refresh of T3-used conversations, additional upstream-supported agent import sources, Linux/Windows compatibility, optional native upstream integration. These require supported T3 mechanisms; do not bypass import limits or rewrite T3's internal event store merely to claim full sync.
 
+### Protected import recovery
+
+A local recovery on December 3, 2026 confirmed a distinct use case: the same provider session had newer history in its native client, but its T3 copy contained obsolete history and failed attempts to resume while the native client held the writer lock. Once the native session was closed and the lock had actually been released, the original provider session was healthy. T3's ordinary import still refused to replace the history because the imported thread had its own runs, even though every run had failed.
+
+A narrowly authorized recovery using T3's existing server APIs restored the same deterministic imported thread ID. The original transcripts were backed up and verified byte-for-byte (SHA-256) unchanged after recovery. The T3 copy received the latest imported message window, returned to idle with no failed runs, and retained its native resume identity. Import operated at project scope and added one separately approved missing session. This was a manual, version-specific recovery, not a feature shipped in v0.1.0 or proof that every used thread is safe to replace.
+
+Proposed follow-up: an explicit recovery operation for a single protected imported thread, separate from normal sync and never part of automatic prune.
+
+- Start with a read-only plan that identifies the provider, provider instance, native session ID, T3 thread ID, lock/activity status, T3-only history, and every additional project import/refresh that the server might perform.
+- Prefer an upstream supported per-session refresh that preserves T3-only messages. Until such an API exists, keep normal protection of used histories. A replacement recovery should qualify only a narrowly selected failed-run copy with no active/pending work, session binding, T3-only successful runs or other valuable local state. Fail closed when those facts cannot be established, when any other project thread would be modified unexpectedly, or when available recovery APIs are unsupported.
+- Never stop another user's client, remove a writer lock, mutate an original provider transcript, write the T3 database, or use a restore operation as ordinary sync. Wait for the owner to release the exact session and recheck it before any write. Prepare a scoped private backup of the T3 copy and relevant provider transcripts and verify sufficient storage. Explain explicitly that replacement could discard the T3-only failed attempts and is limited to the provider importer's retained message window.
+- If project-wide import is the only supported API, disclose additional eligible imports up front and require explicit approval of their exact scope. Revalidate immediately before recovery. Prefer a supported operation that does not leave the copy absent on a failed import; never promise atomicity if the server does not provide it.
+- After recovery verify the restored identity, live status, transcript metadata, message window, provider resume identity, and original file integrity. Report actual changes, partial failure and backup location. If import fails, keep the backup and provide a safe recovery path; do not blindly retry deletion.
+
+Acceptance: synthetic fixtures for changed source history, failed-only versus successful T3 runs, held locks, changed project scope, incomplete reads, failed import and post-import identity mismatch. Discuss the missing per-thread/incremental import contract upstream before exposing this workflow as a general feature.
+
 ## Delivery sequence
 
 1. Migrate the proven scripts into the standalone repository, preserve working local commands, isolate safety decisions, inventory, T3 API and UI.
