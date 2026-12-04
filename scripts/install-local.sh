@@ -5,10 +5,10 @@ bin_dir="${T3_SYNC_BIN_DIR:-$HOME/.local/bin}"
 replace=false
 [ "$#" -le 1 ] || { echo 'Usage: install-local.sh [--replace]' >&2; exit 2; }
 case "${1:-}" in '' ) ;; --replace) replace=true ;; *) echo 'Usage: install-local.sh [--replace]' >&2; exit 2 ;; esac
-(cd "$root" && bun run build:js)
+(cd "$root" && bun run build:js && bun scripts/portable-bin.ts)
 mkdir -p "$bin_dir"
 for name in t3-sync t3-codex-sync; do
-  case "$name" in t3-sync) target="$root/lib/cli.js" ;; *) target="$root/lib/legacy.js" ;; esac
+  case "$name" in t3-sync) target="$root/lib/cli-unix.js" ;; *) target="$root/lib/legacy-unix.js" ;; esac
   dest="$bin_dir/$name"
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$target" ]; then continue; fi
   if [ -d "$dest" ] || { { [ -e "$dest" ] || [ -L "$dest" ]; } && [ "$replace" = false ]; }; then
@@ -18,7 +18,7 @@ for name in t3-sync t3-codex-sync; do
 done
 backup="${XDG_DATA_HOME:-$HOME/.local/share}/t3-sync/backups/$(date +%Y%m%d-%H%M%S)-$$"
 for name in t3-sync t3-codex-sync; do
-  case "$name" in t3-sync) target="$root/lib/cli.js" ;; *) target="$root/lib/legacy.js" ;; esac
+  case "$name" in t3-sync) target="$root/lib/cli-unix.js" ;; *) target="$root/lib/legacy-unix.js" ;; esac
   dest="$bin_dir/$name"
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$target" ]; then echo "$name is already installed."; continue; fi
   if [ -e "$dest" ] || [ -L "$dest" ]; then

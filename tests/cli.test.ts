@@ -26,7 +26,9 @@ test('invalid destructive option fails with JSON usage error', () => {
 test('closed backend fails cleanly without stack trace', () => {
   const dir = mkdtempSync(join(tmpdir(), 't3-sync-offline-test-'))
   try {
-    writeFileSync(join(dir, 't3'), '#!/bin/sh\necho fixture-t3\n', { mode: 0o755 })
+    if (process.platform === 'win32')
+      writeFileSync(join(dir, 't3.cmd'), `@echo off\r\n"${process.execPath}" %*`)
+    else writeFileSync(join(dir, 't3'), '#!/bin/sh\necho fixture-t3\n', { mode: 0o755 })
     const result = spawnSync(process.execPath, [...runtimeArgs, entry, 'status', '--json'], {
       env: { ...process.env, T3CODE_HOME: dir, PATH: dir },
       encoding: 'utf8',
@@ -42,29 +44,25 @@ test('closed backend fails cleanly without stack trace', () => {
   }
 })
 
-test('packaged global launcher works with only the selected JS runtime on PATH', {
-  skip: !process.env.T3_SYNC_TEST_ENTRY || !!process.versions.deno || process.platform === 'win32',
+test('npm executable runs directly with Node on PATH', {
+  skip:
+    !process.env.T3_SYNC_TEST_ENTRY ||
+    !!process.versions.deno ||
+    !!process.versions.bun ||
+    process.platform === 'win32',
 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 't3-sync-portable-bin-'))
   try {
-    const name = process.versions.bun ? 'bun' : 'node'
-    symlinkSync(process.execPath, join(dir, name))
+    symlinkSync(process.execPath, join(dir, 'node'))
     symlinkSync(resolve(entry), join(dir, 't3-sync'))
     const launch = () =>
       spawnSync('t3-sync', ['--version'], {
         encoding: 'utf8',
-        env: { ...process.env, PATH: dir },
+        env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
       })
     const result = launch()
     assert.equal(result.status, 0)
     assert.equal(result.stdout.trim(), pkg.version)
-    if (name === 'bun') {
-      // An outdated Node on PATH must not prevent supported Bun from running.
-      writeFileSync(join(dir, 'node'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-      const fallback = launch()
-      assert.equal(fallback.status, 0)
-      assert.equal(fallback.stdout.trim(), pkg.version)
-    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
