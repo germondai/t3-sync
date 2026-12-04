@@ -11,17 +11,21 @@
 | Bun | 1.4.5 |
 | Deno | 2.9.8 |
 
-The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. The supported minimums are Node.js 22.23.5, 24.22.3 and 26.13.1 (respective LTS lines), Bun 1.4.5 and Deno 2.9.8. These versions include recent runtime security fixes; use the newest patched release available in your supported line. Bun is required only to build from source or compile standalone binaries. Global npm and Bun installs expose the same portable Unix executable: supported Node.js is preferred, with Bun as a fallback. Deno uses its own global permission-aware launcher. Windows launcher behavior has not been validated.
+The npm package uses compiled JavaScript and the shared `node:sqlite`, `node:child_process`, `node:crypto`, fetch and WebSocket APIs. The supported minimums are Node.js 22.23.5, 24.22.3 and 26.13.1 (respective LTS lines), Bun 1.4.5 and Deno 2.9.8. These versions include recent runtime security fixes; use the newest patched release available in your supported line. Bun is required only for development and building the JavaScript package. The published executable uses a standard Node.js shebang. Node.js users run `t3-sync` after global installation; Bun-only users can explicitly select Bun with `bunx --bun t3-sync` or `bun run --bun t3-sync`. Deno provides its own permission-aware launcher. The Windows T3 CLI lookup supports the official `t3.cmd` shim and `t3.exe` on PATH without invoking a shell.
 
 | Target | Verification |
 | --- | --- |
-| macOS arm64 | Live read-only backend integration, fixtures, package and standalone executable |
+| macOS arm64 | Live read-only backend integration, fixtures and npm package |
 | macOS / Linux | Automated CI: lint, typecheck, fixture tests on Node.js, Bun and Deno, build and CLI smoke checks |
-| Windows | Not validated |
+| Windows 11 ARM64 | Local synthetic CLI and inventory fixtures under Node.js 22.23.5, Bun 1.4.5 and Deno 2.9.8; npm global installation and launcher verified |
 
 Security baseline (2026-12-02): [Node.js October security releases](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases) cover CVE-2026-111497 (Node2Shell); the [November security releases](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases) set the newer Node.js floors. [Bun 1.4.4](https://bun.com/blog/bun-v1.4.4) includes Brotli fixes, and [Bun 1.4.5](https://bun.com/blog/bun-v1.4.5) includes subsequent security updates. [Deno 2.9.8](https://github.com/denoland/deno/releases/tag/v2.9.8) is the latest stable release in its supported line at review time. This is a point-in-time baseline, not a guarantee against future vulnerabilities. The next [Node.js security releases](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases) are scheduled for December 9.
 
 The runtime requirements describe tested fixture versions, not a claim that every runtime combination has been live-tested. Other T3 versions may work, but the tool checks the required tables and columns before reading or changing anything. Runtime integration depends on T3's internal orchestration protocol 2, `agentSessions.scan`, `agentSessions.import`, and `orchestration.dispatchCommand` for deleting an unused orphaned T3 thread. It uses the existing T3 local auth CLI to issue and revoke temporary scopes. `doctor` checks version availability, metadata schemas and runtime configuration; it is not a comprehensive guarantee of future RPC compatibility.
+
+## Windows
+
+Install the standalone T3 CLI and add it to PATH. Run `npx t3-sync` or install globally with `npm install -g t3-sync` using a supported Node.js version. Bun and Deno can also run the JavaScript package explicitly. The fixture suite and the npm global launcher have been tested on Windows 11 ARM64. Live T3 integration and Windows x64 CI are not yet verified.
 
 ## Provider storage
 
@@ -37,13 +41,13 @@ The native scanner currently advertises Codex (`codex`), Claude Code (`claudeAge
 
 Codex is optional; a missing provider store does not prevent importing another provider. The `doctor` command distinguishes required T3 checks from optional provider inventories. Cleanup is limited to verified, unambiguous default instances. Codex requires both SQLite indexes and rollout evidence; Claude requires complete transcript discovery and readable history/index evidence; Pi requires complete session-directory discovery with validated session headers and evidence of a populated store. Missing, unreadable, truncated or changed storage protects the import. Custom instances and unknown providers are not automatically pruned.
 
-Codex and Claude Code have been exercised against a running local T3 backend in read-only mode. Pi import/reconciliation and cleanup of all providers are covered by synthetic fixtures; a real Pi installation and real destructive synchronization have not been exercised.
+Codex and Claude Code have been exercised against a running local T3 backend in read-only mode. Pi import/reconciliation and cleanup of all providers are covered by synthetic fixtures; a real Pi installation has not been exercised. An opt-in isolated T3 backend test on macOS verifies actual Codex import, refresh, idempotency and orphan cleanup, using only synthetic session files.
 
 The service endpoint must be loopback. If T3 is closed, non-interactive commands return an actionable error. Live T3 integration has not been verified on Linux or Windows.
 
 ## Known limitations
 
-- T3 deliberately excludes the home root and its managed scratch project from native imports. The `No project / home` classification identifies affected provider sessions without changing their working directory. Safe support depends on an upstream external-session adoption mechanism that separates display grouping from runtime cwd.
+- T3 deliberately excludes the home root and its managed scratch project from native imports. The `No project / home` classification identifies affected provider sessions without changing their working directory. Safe support depends on an upstream external-session adoption mechanism that separates display grouping from runtime cwd. The upstream [native scanner](https://github.com/pingdotgg/t3code/blob/main/apps/server/src/project/AgentSessionScanner.ts) excludes this root from both discovery and import. The isolated real-server test verifies the home session is reported as unassigned and left unchanged.
 
 - T3 controls native importer eligibility and history retention. The current import limits are documented and intentionally respected.
 - File modifications, compaction and segmented rollout rotation can alter metadata without changing displayed messages. Result reporting distinguishes both.
@@ -73,6 +77,6 @@ The default ACP scan runs at most two provider workers, with bounded project pai
 | Cursor | Not yet | Generic ACP path |
 | Gemini CLI | Not yet | Yes, including load-only fallback |
 
-ACP fixture tests cover paginated discovery, exact project matching, import/repair, idempotency, concurrent adoption, linked-history protection, and partial scans. Live testing does not include destructive operations or actual imports into a user's data.
+ACP fixture tests cover paginated discovery, exact project matching, import/repair, idempotency, concurrent adoption, linked-history protection, and partial scans. All real-server import and cleanup tests use isolated synthetic data, never a user's actual sessions.
 
 When a schema or protocol changes, report the provider, T3 and runtime versions with a synthetic reproduction. Do not bypass the compatibility guard or upload your local databases.

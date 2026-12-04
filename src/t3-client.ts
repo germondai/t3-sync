@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runtimeOrigin } from './inventory.ts'
+import { t3Command } from './t3-command.ts'
 import type { AcpImportInput, AcpImportResult, AcpPage, AcpProvider, ScanResult } from './types.ts'
 
 interface Pending {
@@ -34,7 +35,9 @@ export class T3Client implements SyncClient {
     this.t3Home = t3Home
   }
   private cli(args: string[]): string {
-    const result = spawnSync('t3', args, {
+    const executable = t3Command()
+    if (!executable) throw Error('T3 CLI is not on PATH. Install the standalone T3 CLI and retry.')
+    const result = spawnSync(executable, args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, T3CODE_HOME: this.t3Home },

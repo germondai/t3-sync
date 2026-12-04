@@ -11,6 +11,7 @@ import { printPlan, printResult, safeText } from './output.ts'
 import { runtimeRequirement, supportedRuntime } from './runtime.ts'
 import { applyPlan } from './sync.ts'
 import { T3Client } from './t3-client.ts'
+import { t3Command } from './t3-command.ts'
 import type { AcpDiscovery, AcpProvider, Options, ScanResult } from './types.ts'
 
 function colorEnabled(options: Options) {
@@ -24,7 +25,9 @@ function cancelled() {
   return 0
 }
 function version(command: string): string | undefined {
-  const result = spawnSync(command, ['--version'], {
+  const executable = command === 't3' ? t3Command() : command
+  if (!executable) return undefined
+  const result = spawnSync(executable, ['--version'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   })

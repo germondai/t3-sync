@@ -33,6 +33,8 @@ T3_SYNC_TEST_ENTRY=lib/cli.js deno test -A --no-check tests/cli.test.ts tests/in
 - Never include access tokens, private paths, transcript bodies or unredacted synchronization output.
 - Preserve the dry-run default, original provider history, database read-only checks and protection of active or used T3 threads.
 
+For an opt-in real-server integration check on macOS, run `T3_SYNC_LIVE_TEST=1 bun test tests/live.test.ts` with the installed T3 CLI available. The test starts its own loopback backend with a temporary home, imports and refreshes synthetic Codex transcripts, checks repeatability and removes a synthetic orphan. It never uses your normal T3 or provider homes.
+
 For bugs, include your operating system, JavaScript runtime, provider/T3 versions, expected behavior and a minimal sanitized reproduction. See [compatibility](docs/compatibility.md) for supported configurations and [SECURITY.md](SECURITY.md) for private security reports.
 
 `main` is reserved for official milestones; publication is a maintainer task. See the [release procedure](docs/release.md).

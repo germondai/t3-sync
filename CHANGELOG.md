@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (2026-12-04)
+
+- Add an isolated real T3 backend integration test for native Codex import, refresh, idempotency, orphan cleanup and home-session protection.
+- Resolve Windows T3 launchers without invoking a command shell, and add Windows fixture checks to CI.
+- Distribute one architecture-independent npm package with a standard Node.js launcher. Native standalone binaries are no longer distributed.
+
 ## 0.1.1 (2026-12-02)
 
 - Require patched runtime versions and skip unsupported Node.js installations in the portable launcher.

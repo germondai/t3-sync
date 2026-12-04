@@ -65,20 +65,19 @@ t3-sync never installs agents, enables providers, changes sign-in state, or dele
 
 Requirements: [T3 Code](https://github.com/pingdotgg/t3code), its `t3` CLI on your PATH, and local session data from a supported agent. T3 Code needs a running local backend to synchronize sessions.
 
-### npm and standalone releases
+### npm package
 
 Choose **one** JavaScript runtime:
 
 | Runtime | Run without installing globally | Global install | Run after global install |
 | --- | --- | --- | --- |
 | Node.js 22.23.5+, 24.22.3+ or 26.13.1+ (LTS) | `npx t3-sync` | `npm install -g t3-sync` | `t3-sync` |
-| Bun 1.4.5+ | `bunx --bun t3-sync` | `bun add -g t3-sync` | `t3-sync` |
+| Bun 1.4.5+ | `bunx --bun t3-sync` | `bun add -g t3-sync` | `bun run --bun t3-sync` |
 | Deno 2.9.8+ | `deno run -A npm:t3-sync` | `deno install -g -A -n t3-sync npm:t3-sync` | `t3-sync` |
-| No runtime | [Standalone executable](https://github.com/germondai/t3-sync/releases) | Not applicable | Run the downloaded executable |
 
 Use the latest security patch in your supported runtime line. See [runtime requirements](docs/compatibility.md#runtime-and-platform-compatibility) for the rationale.
 
-Bun is only a development/build dependency when using Node.js or Deno. The portable executable works after a global npm or Bun installation on macOS/Linux, even if only Bun is installed. It prefers supported Node.js and falls back to Bun. Use `bunx --bun` or `bun run --bun t3-sync` to explicitly select Bun. Deno installs its own permission-aware launcher. Deno's `-A` grants all permissions; the CLI uses local files, environment variables, subprocesses and loopback networking. macOS (Apple Silicon) is live-tested; macOS and Linux have CI fixture coverage. Windows has not been validated. See [compatibility](docs/compatibility.md) for exact versions.
+The npm package contains JavaScript and is not tied to a CPU architecture. Install a supported runtime for your platform. npm uses the standard Node.js launcher on macOS, Linux and Windows. Bun-only installations can use `bunx --bun t3-sync` without Node.js. Deno's `-A` grants all permissions; the CLI uses local files, environment variables, subprocesses and loopback networking. See [compatibility](docs/compatibility.md) for exact versions and verification status.
 
 ### From source
 
@@ -154,13 +153,12 @@ bun test
 bun run build:js
 T3_SYNC_TEST_ENTRY=lib/cli.js node --test tests/cli.test.ts tests/inventory.test.ts
 T3_SYNC_TEST_ENTRY=lib/cli.js deno test -A --no-check tests/cli.test.ts tests/inventory.test.ts
-bun run build
-./dist/t3-sync --help
+bun run pack:check
 ```
 
 GitHub Actions runs linting, typechecking, synthetic tests, cross-runtime CLI and database tests, package inspection and a CLI build on pull requests and pushes. It does not access local conversations or publish releases.
 
-The test suite uses temporary synthetic SQLite databases and mocked T3 operations, never real user chats. `bun run build` produces a platform-native executable. See [release notes](docs/release.md) for packaging.
+The test suite uses temporary synthetic SQLite databases and mocked T3 operations, never real user chats. See [release notes](docs/release.md) for npm packaging.
 
 Related work: [upstream T3 discussion #6680](https://github.com/pingdotgg/t3code/discussions/6680), [t3-import](https://github.com/CarlosGtrz/t3-import), and [t3code-import](https://github.com/paulomanrique/t3code-import). Those standalone importers offer richer offline history migration; this project intentionally focuses on a small, live, server-mediated workflow.
 
