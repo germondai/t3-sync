@@ -35,12 +35,12 @@ export class T3Client implements SyncClient {
     this.t3Home = t3Home
   }
   private cli(args: string[]): string {
-    const executable = t3Command()
-    if (!executable) throw Error('T3 CLI is not on PATH. Install the standalone T3 CLI and retry.')
-    const result = spawnSync(executable, args, {
+    const spec = t3Command()
+    if (!spec) throw Error('T3 CLI is not on PATH. Install the standalone T3 CLI and retry.')
+    const result = spawnSync(spec.command, [...spec.args, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, T3CODE_HOME: this.t3Home },
+      env: { ...process.env, ...spec.env, T3CODE_HOME: this.t3Home },
     })
     if (result.status !== 0)
       throw Error(

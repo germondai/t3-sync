@@ -25,11 +25,12 @@ function cancelled() {
   return 0
 }
 function version(command: string): string | undefined {
-  const executable = command === 't3' ? t3Command() : command
-  if (!executable) return undefined
-  const result = spawnSync(executable, ['--version'], {
+  const spec = command === 't3' ? t3Command() : { command, args: [] }
+  if (!spec) return undefined
+  const result = spawnSync(spec.command, [...spec.args, '--version'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: spec.env ? { ...process.env, ...spec.env } : process.env,
   })
   return result.status === 0 ? result.stdout.trim() : undefined
 }
